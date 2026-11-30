@@ -245,9 +245,31 @@ function drawTactileReportHeader(
     statusBg: RgbTuple;
     rightMeta: string;
     logoPng: string | null;
+    scanMetrics?: Array<{
+      label: string;
+      value: string;
+      sub: string;
+      valueColor?: RgbTuple;
+    }>;
   }
 ) {
-  const { x, y, w, h, eyebrow, title, subtitle, statusLabel, statusBg, rightMeta, logoPng } = opts;
+  const {
+    x,
+    y,
+    w,
+    h,
+    eyebrow,
+    title,
+    subtitle,
+    statusLabel,
+    statusBg,
+    rightMeta,
+    logoPng,
+    scanMetrics,
+  } = opts;
+  const hasScanStrip = Boolean(scanMetrics && scanMetrics.length > 0);
+  const topBandH = hasScanStrip ? 19.6 : h;
+
   setFill(doc, C_INK_DARK);
   doc.roundedRect(x, y, w, h, 1.5, 1.5, 'F');
 
@@ -266,9 +288,9 @@ function drawTactileReportHeader(
   doc.text(truncateToFit(doc, title, maxLeftW), x + 3.5, y + 9.8);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.7);
+  doc.setFontSize(6.6);
   setText(doc, { r: 205, g: 210, b: 219 });
-  doc.text(truncateToFit(doc, subtitle, maxLeftW), x + 3.5, y + h - 3.0);
+  doc.text(truncateToFit(doc, subtitle, maxLeftW), x + 3.5, y + topBandH - 3.0);
 
   // Far Right: Official Totale.Room Logo at top-right + Status Badge below
   const rightEdge = x + w - 3.5;
@@ -284,21 +306,58 @@ function drawTactileReportHeader(
   }
 
   const badgeW = 44;
-  const badgeH = 5.6;
+  const badgeH = 5.4;
   const badgeX = rightEdge - badgeW;
-  const badgeY = y + 7.2;
+  const badgeY = y + 6.9;
   setFill(doc, statusBg);
   doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 0.9, 0.9, 'F');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.0);
+  doc.setFontSize(6.9);
   setText(doc, { r: 255, g: 255, b: 255 });
-  doc.text(statusLabel, badgeX + badgeW / 2, badgeY + 3.9, { align: 'center' });
+  doc.text(statusLabel, badgeX + badgeW / 2, badgeY + 3.8, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.0);
+  doc.setFontSize(5.9);
   setText(doc, { r: 205, g: 210, b: 219 });
-  doc.text(truncateToFit(doc, rightMeta, 48), rightEdge, y + h - 2.6, { align: 'right' });
+  doc.text(truncateToFit(doc, rightMeta, 48), rightEdge, y + topBandH - 2.6, { align: 'right' });
+
+  // Executive Quick-Scan Strip inside Header (BCT Efektif, Safety Factor, Dimensi OD, Berat Palet)
+  if (hasScanStrip && scanMetrics) {
+    const divY = y + topBandH;
+    setStroke(doc, { r: 49, g: 55, b: 68 });
+    doc.setLineWidth(0.24);
+    doc.line(x + 3.5, divY, x + w - 3.5, divY);
+
+    const stripY = divY + 1.5;
+    const stripH = h - topBandH - 3.2;
+    const gap = 2.2;
+    const innerW = w - 7.0;
+    const tileW = (innerW - gap * (scanMetrics.length - 1)) / scanMetrics.length;
+
+    scanMetrics.forEach((m, idx) => {
+      const tx = x + 3.5 + idx * (tileW + gap);
+      setFill(doc, { r: 34, g: 38, b: 48 });
+      setStroke(doc, { r: 58, g: 64, b: 78 });
+      doc.setLineWidth(0.2);
+      doc.roundedRect(tx, stripY, tileW, stripH, 1.0, 1.0, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.3);
+      setText(doc, { r: 168, g: 175, b: 188 });
+      doc.text(truncateToFit(doc, m.label, tileW - 4), tx + 2.1, stripY + 3.1);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.9);
+      setText(doc, m.valueColor || { r: 255, g: 255, b: 255 });
+      doc.text(truncateToFit(doc, m.value, tileW - 4), tx + 2.1, stripY + 7.2);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.4);
+      setText(doc, { r: 196, g: 202, b: 214 });
+      doc.text(truncateToFit(doc, m.sub, tileW - 4), tx + 2.1, stripY + stripH - 1.5);
+    });
+  }
 }
 
 function drawKvCard(
@@ -827,7 +886,6 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
     paths,
     analysis,
     pallet,
-    casePack,
     syncedCaseGrossKg,
     activeEvaluation,
     captures,
@@ -839,6 +897,12 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
   } = input;
 
   const hasVehiclePage = Boolean(vehicle?.enabled && vehicleEvaluation);
+  const isFloorMode = Boolean(
+    hasVehiclePage &&
+      vehicle &&
+      (vehicle.loadingMode ?? 'palletized') === 'floor-loading' &&
+      floorEvaluation
+  );
   const totalPages = hasVehiclePage ? 3 : 2;
 
   const doc = new jsPDF({
@@ -867,6 +931,12 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
       ? 'White Top'
       : 'Kraft';
   const statusMeta = getBctStatusStyle(activeEvaluation.bctStatus);
+  const sfHeaderColor: RgbTuple =
+    activeEvaluation.bctStatus === 'safe'
+      ? { r: 74, g: 222, b: 128 }
+      : activeEvaluation.bctStatus === 'marginal'
+      ? { r: 251, g: 191, b: 36 }
+      : { r: 248, g: 113, b: 113 };
 
   const projectTrimmed = (projectOrClientName || '').trim();
   const productTrimmed = (config.metadata.productName || '').trim();
@@ -877,26 +947,31 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
   const id = paths.info.innerDimensions;
   const blank = paths.info.blankDimensions;
 
+  const sfActualText =
+    activeEvaluation.actualSafetyFactor >= 90
+      ? '>=90:1'
+      : `${activeEvaluation.actualSafetyFactor.toFixed(1)}:1`;
+
   doc.setProperties({
     title: projectTrimmed
       ? `DieCut.Room Palletizer Report - ${projectTrimmed}`
       : `DieCut.Room Palletizer Report - FEFCO ${config.boxStyle} (${Math.round(od.length)}x${Math.round(od.width)}x${Math.round(od.depth)}mm)`,
-    subject: 'DieCut.Room by Totale.Room — Palletizer Engineering & BCT Stability Audit Report',
+    subject: 'DieCut.Room by Totale.Room — Streamlined Palletizer & BCT Report',
     creator: 'DieCut.Room by Totale.Room',
     author: picName,
   });
 
   // ============================================================================
-  // PAGE 1: ENGINEERING AUDIT, SPEC, CONDITIONS & LAYER 1 / LAYER 2 GUIDE
+  // PAGE 1: EXECUTIVE QUICK-SCAN HEADER, RINGKASAN PALET/ARMADA & DENAH LAYER 1/2
   // ============================================================================
 
-  // 1. Tactile Header Banner (y = 8..29)
+  // 1. Tactile Header Banner + 4 Quick-Scan Metrics (y = 8..41.5)
   drawTactileReportHeader(doc, {
     x: M,
     y: 8,
     w: contentW,
-    h: 21,
-    eyebrow: 'DIBUAT OLEH APLIKASI DIECUT.ROOM  |  PALLETIZER ENGINEERING & BCT AUDIT REPORT',
+    h: 33.5,
+    eyebrow: 'DIBUAT OLEH APLIKASI DIECUT.ROOM  |  LAPORAN RINGKAS PALLETIZER & BCT',
     title: projectTrimmed
       ? `Proyek / Klien: ${projectTrimmed}`
       : `Simulasi Palletizer - FEFCO ${config.boxStyle} (${styleMeta.abbrev})`,
@@ -905,11 +980,34 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
     statusBg: statusMeta.fg,
     rightMeta: `Skor ${activeEvaluation.stability.smartScore}/100 · ${safeAsciiPdf(activeEvaluation.stability.forkliftSafetyLabel)}`,
     logoPng,
+    scanMetrics: [
+      {
+        label: 'BCT EFEKTIF PALET',
+        value: `${activeEvaluation.effectivePalletBctKgf.toFixed(1)} kgf`,
+        sub: `Dus ${analysis.correctedBctKgf.toFixed(1)} kgf · ECT ${analysis.ectKgfCm.toFixed(2)}`,
+      },
+      {
+        label: 'SAFETY FACTOR (SF)',
+        value: sfActualText,
+        sub: `Target ${config.engineering.safetyFactor}:1 · Beban ${activeEvaluation.bottomLayerLoadKgf.toFixed(1)} kgf`,
+        valueColor: sfHeaderColor,
+      },
+      {
+        label: 'DIMENSI OD (P x L x T)',
+        value: `${Math.round(od.length)} x ${Math.round(od.width)} x ${Math.round(od.depth)} mm`,
+        sub: `ID ${Math.round(id.length)}x${Math.round(id.width)}x${Math.round(id.depth)} mm · Flute ${config.engineering.fluteId}`,
+      },
+      {
+        label: 'BERAT PALET (KOTOR)',
+        value: `${activeEvaluation.grossLoadKg} kg`,
+        sub: `Muatan ${activeEvaluation.netLoadKg} kg · ${syncedCaseGrossKg} kg/dus`,
+      },
+    ],
   });
 
-  // 2. KPI Strip — Status Tumpukan (y = 31.5..46.5)
+  // 2. Streamlined 4-Card KPI Strip (No Product Capacity; Selected Armada auto-populated or cleanly blank) (y = 44..59)
   const { marginMm: pdfMarginMm } = computeEffectivePalletDims(pallet);
-  const kpiY = 31.5;
+  const kpiY = 44;
   const kpiH = 15;
   const kpis = [
     {
@@ -923,26 +1021,30 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
           : activeEvaluation.edgeStatus === 'excessive-underhang'
           ? `Inset L:${activeEvaluation.underhangL}/W:${activeEvaluation.underhangW} mm (Lebar)`
           : `Inset L:${activeEvaluation.underhangL}/W:${activeEvaluation.underhangW} mm (Aman)`,
+      muted: false,
     },
     {
-      k: 'STATUS TUMPUKAN',
+      k: 'SUSUNAN PALET',
       v: `${activeEvaluation.layerCount} Layer (${activeEvaluation.casesPerLayer}/lyr)`,
       s: `Total ${activeEvaluation.totalCases} Master Dus`,
+      muted: false,
     },
     {
-      k: 'KAPASITAS PRODUK',
-      v: `${activeEvaluation.totalUnits.toLocaleString('id-ID')} pcs`,
-      s: `Isi ${casePack.unitsPerCase || 1} pcs/dus (${casePack.shape})`,
-    },
-    {
-      k: 'TINGGI & BERAT PALET',
-      v: `${activeEvaluation.totalStackHeightMm} mm · ${activeEvaluation.grossLoadKg} kg`,
-      s: `Net Muatan ${activeEvaluation.netLoadKg} kg (+Palet)`,
-    },
-    {
-      k: 'EFISIENSI PALET',
-      v: `Area ${activeEvaluation.areaEfficiencyPct}%`,
+      k: 'TINGGI & EFISIENSI',
+      v: `${activeEvaluation.totalStackHeightMm} mm · Area ${activeEvaluation.areaEfficiencyPct}%`,
       s: `Kubik ${activeEvaluation.cubeEfficiencyPct}% · ${Math.round(activeEvaluation.footprintL)}x${Math.round(activeEvaluation.footprintW)} mm`,
+      muted: false,
+    },
+    {
+      k: 'ARMADA TERPILIH',
+      v: hasVehiclePage && vehicle ? vehicle.name : '-',
+      s:
+        hasVehiclePage && vehicle && vehicleEvaluation
+          ? isFloorMode && floorEvaluation
+            ? `Floor Load: ${floorEvaluation.totalCases.toLocaleString('id-ID')} dus · ${floorEvaluation.volumeUtilizationPct}% vol`
+            : `${vehicleEvaluation.totalPallets} Palet (${vehicleEvaluation.totalCases.toLocaleString('id-ID')} dus) · ${vehicleEvaluation.volumeUtilizationPct}% vol`
+          : '',
+      muted: !hasVehiclePage,
     },
   ];
 
@@ -957,24 +1059,41 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5.5);
     setText(doc, C_INK_MUTED);
-    doc.text(item.k, kx + 2, kpiY + 3.7);
+    doc.text(item.k, kx + 2.2, kpiY + 3.8);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.4);
-    setText(doc, C_INK_DARK);
-    doc.text(truncateToFit(doc, item.v, kpiW - 4), kx + 2, kpiY + 8.6);
+    doc.setFontSize(7.6);
+    setText(doc, item.muted ? C_INK_MUTED : C_INK_DARK);
+    doc.text(truncateToFit(doc, item.v, kpiW - 4.4), kx + 2.2, kpiY + 8.7);
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.6);
-    setText(doc, C_INK_BODY);
-    doc.text(truncateToFit(doc, item.s, kpiW - 4), kx + 2, kpiY + 12.6);
+    if (item.s) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.7);
+      setText(doc, C_INK_BODY);
+      doc.text(truncateToFit(doc, item.s, kpiW - 4.4), kx + 2.2, kpiY + 12.7);
+    }
   });
 
-  // 3. Row 1 Cards: Material & Spec + Type Pallet & Aksesori (y = 49..94.5)
-  const row1Y = 49;
-  const row1H = 45.5;
+  // 3. Streamlined 2-Card Technical Summary (y = 61.5..109.5)
+  const specY = 61.5;
+  const specH = 48;
+  const methodLabel =
+    config.engineering.calculationMethod === 'bct-pro' ? 'BCT Pro' : 'TAPPI McKee';
+  const alignLabel =
+    activeEvaluation.perimeterAlignMode === 'flush'
+      ? 'Rata Sisi'
+      : activeEvaluation.perimeterAlignMode === 'compact'
+      ? 'Rapat'
+      : activeEvaluation.perimeterAligned
+      ? 'Auto (Rata Sisi)'
+      : 'Auto (Rapat)';
+  const accessoriesList: string[] = [];
+  if (pallet.useTopLayerPlakban) accessoriesList.push('Plakban');
+  if (pallet.useTierSheets) accessoriesList.push(`Tier ${pallet.tierSheetThicknessMm}mm`);
+  if (pallet.useSlipSheet) accessoriesList.push('Slip');
+  if (pallet.useCornerPosts) accessoriesList.push('Corner Post');
 
-  drawKvCard(doc, M, row1Y, colW, row1H, 'MATERIAL & SPESIFIKASI MASTER DUS', [
+  drawKvCard(doc, M, specY, colW, specH, 'SPESIFIKASI DUS & KONDISI OPERASI', [
     {
       label: 'Style & Struktur',
       value: `${styleMeta.code} (${styleMeta.abbrev})`,
@@ -985,180 +1104,63 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
       value: `${config.boardGrade === 'double-wall' ? 'Double Wall (5-Ply)' : 'Single Wall (3-Ply)'} · Flute ${config.engineering.fluteId} (${fluteSpec.thickness} mm)`,
     },
     {
-      label: 'Substance & Gramatur',
+      label: 'Substance & Warna',
       value: `${substanceStr} · ${Math.round(analysis.boardGsm)} gsm (${colorLabel})`,
-    },
-    {
-      label: 'Inner Dimensions (ID)',
-      value: `${Math.round(id.length)} x ${Math.round(id.width)} x ${Math.round(id.depth)} mm`,
-      bold: true,
-    },
-    {
-      label: 'Outer Dimensions (OD)',
-      value: `${Math.round(od.length)} x ${Math.round(od.width)} x ${Math.round(od.depth)} mm`,
-      bold: true,
     },
     {
       label: 'Blank & Luas Area',
       value: `${Math.round(blank.width)} x ${Math.round(blank.height)} mm (${paths.info.totalAreaSqM.toFixed(3)} m2)`,
     },
     {
-      label: 'Berat & Case Pack',
-      value: `${syncedCaseGrossKg} kg/dus · ${casePack.unitLengthMm}x${casePack.unitWidthMm}x${casePack.unitDepthMm}mm (${casePack.unitWeightGrams}g)`,
+      label: 'Metode BCT & RH',
+      value: `${methodLabel} · ${config.engineering.relativeHumidity}% RH (x${analysis.factors.humidity.toFixed(2)})`,
+    },
+    {
+      label: 'Print, Flute & Faktor',
+      value: `Print ${config.engineering.printCoverage}% · ${config.prepress.fluteDirection === 'vertical' ? 'Vertikal' : 'Horizontal'} · Total x${analysis.factors.combined.toFixed(2)}`,
     },
   ]);
 
-  drawKvCard(doc, M + colW + colGap, row1Y, colW, row1H, 'TIPE PALET & AKSESORI STABILITAS', [
+  drawKvCard(doc, M + colW + colGap, specY, colW, specH, 'PALET, AKSESORI & BATAS TUMPUKAN', [
     {
       label: 'Standar / Tipe Palet',
       value: palletPresetLabel,
       bold: true,
     },
     {
-      label: 'Dimensi Dek & Tinggi',
-      value: `${pallet.palletLengthMm} x ${pallet.palletWidthMm} x ${pallet.palletHeightMm} mm`,
+      label: 'Dek & Batas Maksimal',
+      value: `${pallet.palletLengthMm}x${pallet.palletWidthMm}x${pallet.palletHeightMm} mm · Maks ${pallet.maxStackHeightMm} mm / ${pallet.maxPalletWeightKg} kg`,
     },
     {
-      label: 'Batas Fisik Maksimal',
-      value: `Tinggi ${pallet.maxStackHeightMm} mm · Beban ${pallet.maxPalletWeightKg} kg`,
-    },
-    {
-      label: 'Margin Tepi / Underhang',
-      value: `${pdfMarginMm} mm/sisi (Zona ${activeEvaluation.effectivePalletL}x${activeEvaluation.effectivePalletW} · Inset L:${activeEvaluation.underhangL}/W:${activeEvaluation.underhangW})`,
+      label: 'Margin & Perataan',
+      value: `Tepi ${pdfMarginMm} mm · ${alignLabel} (Celah ${activeEvaluation.maxInternalGapMm} mm)`,
       valueColor:
-        activeEvaluation.edgeStatus === 'optimal'
-          ? C_GREEN
-          : activeEvaluation.edgeStatus === 'overhang'
+        activeEvaluation.edgeStatus === 'overhang'
           ? C_RED
-          : C_AMBER,
-    },
-    {
-      label: 'Perataan Sisi Luar',
-      value: (() => {
-        const modeLabel =
-          activeEvaluation.perimeterAlignMode === 'flush'
-            ? 'Rata Sisi'
-            : activeEvaluation.perimeterAlignMode === 'compact'
-            ? 'Rapat'
-            : activeEvaluation.perimeterAligned
-            ? 'Auto (Rata Sisi)'
-            : 'Auto (Rapat)';
-        return `${modeLabel} · Celah Tengah ${activeEvaluation.maxInternalGapMm} mm`;
-      })(),
-      valueColor:
-        activeEvaluation.maxInternalGapMm > 50
+          : activeEvaluation.maxInternalGapMm > 50 || activeEvaluation.edgeStatus !== 'optimal'
           ? C_AMBER
-          : activeEvaluation.perimeterAligned
-          ? C_GREEN
-          : C_INK_BODY,
+          : C_GREEN,
     },
     {
-      label: 'Plakban & Tier Sheet',
-      value: `Plakban: ${pallet.useTopLayerPlakban ? 'Aktif' : 'Tidak'} · Tier: ${
-        pallet.useTierSheets ? `Aktif (${pallet.tierSheetThicknessMm}mm)` : 'Tidak'
-      }`,
-      valueColor: pallet.useTopLayerPlakban || pallet.useTierSheets ? C_GREEN : C_INK_BODY,
+      label: 'Aksesori Stabilitas',
+      value: accessoriesList.length > 0 ? accessoriesList.join(' · ') : 'Standar (Tanpa aksesori)',
+      valueColor: accessoriesList.length > 0 ? C_GREEN : C_INK_BODY,
     },
     {
-      label: 'Slip Sheet & Corner Posts',
-      value: `Slip: ${pallet.useSlipSheet ? 'Ya' : 'Tidak'} · Corner Post: ${pallet.useCornerPosts ? 'Ya' : 'Tidak'}`,
-    },
-  ]);
-
-  // 4. Row 2 Cards: Operating Conditions + Audit BCT (y = 97..143.5)
-  const row2Y = 97;
-  const row2H = 46.5;
-
-  // Keep factor (x0.xx) always visible and never truncated by long color code notes
-  const printFactorText = `x${analysis.factors.printing.toFixed(2)}`;
-  const rawPrintSummary =
-    config.metadata.printColorsCount > 0
-      ? `${config.engineering.printCoverage}% (${config.metadata.printColorsCount} warna) · ${printFactorText}`
-      : `${config.engineering.printCoverage}% (Polos) · ${printFactorText}`;
-
-  drawKvCard(doc, M, row2Y, colW, row2H, 'OPERATING CONDITIONS (KONDISI OPERASI)', [
-    {
-      label: 'Metode Kalkulasi BCT',
-      value:
-        config.engineering.calculationMethod === 'bct-pro'
-          ? 'BCT Pro (Formula Pabrik)'
-          : 'TAPPI (McKee Standard)',
-      bold: true,
+      label: 'Koreksi BCT Pola/Tepi',
+      value: `Pola x${activeEvaluation.patternAlignmentFactor.toFixed(2)} · Tepi x${activeEvaluation.overhangPenaltyFactor.toFixed(2)}`,
     },
     {
-      label: 'Target Safety Factor',
-      value: `${config.engineering.safetyFactor}:1`,
-      bold: true,
-    },
-    {
-      label: 'Kelembaban Relatif (RH)',
-      value: `${config.engineering.relativeHumidity}% RH · Faktor x${analysis.factors.humidity.toFixed(2)}`,
-    },
-    {
-      label: 'Arah Flute Grain',
-      value: `${
-        config.prepress.fluteDirection === 'vertical' ? 'Vertical (Optimal BCT)' : 'Horizontal (Derate)'
-      } · x${analysis.factors.fluteGrain.toFixed(2)}`,
-    },
-    {
-      label: 'Print Coverage & Tinta',
-      value: rawPrintSummary,
-    },
-    {
-      label: 'Risiko Handling Gudang',
-      value: `${
-        config.engineering.handlingRisk ? 'Risiko Tinggi / Manual' : 'Standar Mekanis'
-      } · x${analysis.factors.handling.toFixed(2)}`,
-    },
-    {
-      label: 'Faktor Koreksi Gabungan',
-      value: `Total x${analysis.factors.combined.toFixed(2)} (Stabilitas x${analysis.factors.stability.toFixed(2)})`,
-    },
-  ]);
-
-  const sfActualText =
-    activeEvaluation.actualSafetyFactor >= 90
-      ? '>=90:1 (Beban Nol)'
-      : `${activeEvaluation.actualSafetyFactor.toFixed(1)}:1`;
-
-  drawKvCard(doc, M + colW + colGap, row2Y, colW, row2H, 'AUDIT BCT VS BEBAN TUMPUKAN AKTUAL', [
-    {
-      label: 'ECT Board & Sumber',
-      value: `${analysis.ectKgfCm.toFixed(2)} kgf/cm (${analysis.ectLbfIn.toFixed(1)} lbf/in · ${analysis.ectSource.replace('_ECT', '')})`,
-    },
-    {
-      label: 'BCT Teoretis -> Efektif Dus',
-      value: `${analysis.bctEstimateKgf.toFixed(1)} kgf -> ${analysis.correctedBctKgf.toFixed(1)} kgf`,
-    },
-    {
-      label: 'Koreksi Pola & Tepi',
-      value: `x${(activeEvaluation.patternAlignmentFactor * activeEvaluation.overhangPenaltyFactor).toFixed(2)} (Pola x${activeEvaluation.patternAlignmentFactor.toFixed(2)} · Tepi x${activeEvaluation.overhangPenaltyFactor.toFixed(2)})`,
-    },
-    {
-      label: 'BCT Palet Efektif',
-      value: `${activeEvaluation.effectivePalletBctKgf.toFixed(1)} kgf`,
-      bold: true,
-    },
-    {
-      label: `Beban Lyr Bawah (${Math.max(0, activeEvaluation.layerCount - 1)} lyr di atas)`,
-      value: `${activeEvaluation.bottomLayerLoadKgf.toFixed(1)} kgf`,
-      bold: true,
-    },
-    {
-      label: 'Safety Factor Aktual vs Target',
-      value: `${sfActualText} vs ${config.engineering.safetyFactor}:1`,
+      label: 'Batas Layer Aman',
+      value: `BCT ${activeEvaluation.maxSafeLayersByBct} lyr · Tinggi ${activeEvaluation.layerBreakdown.maxByHeight} · Berat ${activeEvaluation.layerBreakdown.maxByWeight}`,
       bold: true,
       valueColor: statusMeta.fg,
     },
-    {
-      label: 'Batas Aman Layer Maks',
-      value: `BCT ${activeEvaluation.maxSafeLayersByBct} lyr · Tinggi ${activeEvaluation.layerBreakdown.maxByHeight} · Berat ${activeEvaluation.layerBreakdown.maxByWeight}`,
-    },
   ]);
 
-  // 5. Full-Width Card: Audit Stabilitas & Rekomendasi (y = 146..183)
-  const stabY = 146;
-  const stabH = 37;
+  // 4. Compact Stability & Operational Notes Strip (y = 112..143)
+  const stabY = 112;
+  const stabH = 31;
   const stab = activeEvaluation.stability;
 
   setFill(doc, { r: 255, g: 255, b: 255 });
@@ -1171,72 +1173,58 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
   doc.line(M, stabY + 5.4, M + contentW, stabY + 5.4);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.1);
+  doc.setFontSize(7.0);
   setText(doc, C_INK_DARK);
-  doc.text('AUDIT STABILITAS INTERLOCK, FORKLIFT & REKOMENDASI OPERASIONAL', M + 2.4, stabY + 3.8);
+  doc.text('STABILITAS INTERLOCK & CATATAN OPERASIONAL', M + 2.4, stabY + 3.8);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.5);
+  doc.setFontSize(6.4);
   setText(doc, stab.stabilityScore >= 75 ? C_GREEN : stab.stabilityScore >= 55 ? C_AMBER : C_RED);
   doc.text(
-    `Skor Stabilitas: ${stab.stabilityScore}/100  |  Status Forklift: ${safeAsciiPdf(stab.forkliftSafetyLabel)}`,
+    `Skor Stabilitas: ${stab.stabilityScore}/100  |  Forklift: ${safeAsciiPdf(stab.forkliftSafetyLabel)}`,
     M + contentW - 2.4,
     stabY + 3.8,
     { align: 'right' }
   );
 
   const stabMetrics = [
-    { l: 'Seam Lock / Top Layer Lock', v: `${stab.seamLockPct}% / Top ${stab.topLayerLockPct}%` },
     {
-      l: 'Sudut Menumpu vs Gantung',
-      v: `${stab.supportedCornerPct}% menumpu · ${stab.unsupportedCornerCount} sudut gantung (x${stab.cornerCrushDerateFactor.toFixed(2)})`,
+      l: 'Seam Lock & Sudut Menumpu',
+      v: `${stab.seamLockPct}% lock · ${stab.supportedCornerPct}% menumpu (${stab.unsupportedCornerCount} gantung)`,
     },
     {
-      l: 'Garis Belah (Cleavage Fault)',
-      v:
-        stab.faultLineCount === 0
-          ? '0 garis belah (aman menyilang)'
-          : `${stab.faultLineCount} garis belah vertikal`,
+      l: 'Garis Belah & Rem Forklift',
+      v: `${stab.faultLineCount === 0 ? '0 garis belah' : `${stab.faultLineCount} garis belah`} · Rem ±${stab.noPlakbanSafeG}g (${stab.noPlakbanPass035g ? 'LULUS' : 'BUTUH WRAP'})`,
     },
     {
-      l: 'Rem Tanpa Plakban / Lateral G',
-      v: `±${stab.noPlakbanSafeG}g (0.35g: ${stab.noPlakbanPass035g ? 'LULUS' : 'TIDAK'}) · Lateral ±${stab.lateralGCapacity}g`,
-    },
-    {
-      l: 'Burst Strength Board (Mullen)',
-      v: `${stab.burstStrengthKpa} kPa (${stab.burstStatus.toUpperCase()} · Margin ${stab.burstMarginRatio}x)`,
-    },
-    {
-      l: 'CoG Eccentricity & Slenderness',
-      v: `±${stab.cogOffsetMm} mm (X:${stab.cogOffsetXMm} / Z:${stab.cogOffsetZMm}) · Rasio ${stab.slendernessRatio}`,
+      l: 'Burst Board & Pusat Massa',
+      v: `${stab.burstStrengthKpa} kPa (${stab.burstStatus.toUpperCase()}) · CoG ±${stab.cogOffsetMm} mm`,
     },
   ];
 
   const smW = (contentW - 4.8) / 3;
   stabMetrics.forEach((m, i) => {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    const mx = M + 2.4 + col * smW;
-    const my = stabY + 7.2 + row * 7.8;
+    const mx = M + 2.4 + i * smW;
+    const my = stabY + 7.2;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.8);
+    doc.setFontSize(5.7);
     setText(doc, C_INK_MUTED);
-    doc.text(m.l, mx, my + 2.4);
+    doc.text(m.l, mx, my + 2.3);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6.4);
     setText(doc, C_INK_DARK);
     doc.text(truncateToFit(doc, m.v, smW - 3), mx, my + 5.7);
   });
 
-  const recTopY = stabY + 23.8;
+  const recTopY = stabY + 15.6;
   setStroke(doc, C_LINE);
   doc.setLineWidth(0.2);
   doc.line(M + 2.4, recTopY, M + contentW - 2.4, recTopY);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.1);
+  doc.setFontSize(6.0);
   setText(doc, C_INK_DARK);
   doc.text('Catatan & Rekomendasi:', M + 2.4, recTopY + 3.6);
 
@@ -1245,19 +1233,19 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
       ? stab.recommendations.slice(0, 2)
       : ['Konfigurasi tumpukan dan penguncian antar layer berada pada kondisi stabilitas baik.'];
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.0);
+  doc.setFontSize(5.9);
   setText(doc, C_INK_BODY);
   recs.forEach((rec, idx) => {
     doc.text(
       truncateToFit(doc, `- ${rec}`, contentW - 6),
       M + 2.4,
-      recTopY + 7.1 + idx * 3.6
+      recTopY + 7.2 + idx * 3.8
     );
   });
 
-  // 6. Bottom Band: Panduan Susunan Layer 1 & Layer 2 Vector Schematics (y = 185.5..283.5)
-  const layerGuideY = 185.5;
-  const layerGuideH = 98;
+  // 5. Spacious Bottom Band: Panduan Susunan Layer 1 & Layer 2 Vector Schematics (y = 145.5..283.5)
+  const layerGuideY = 145.5;
+  const layerGuideH = 138;
   const layer1Boxes = activeEvaluation.placements.filter((b) => b.layer === 1);
   const layer2Boxes = activeEvaluation.placements.filter((b) => b.layer === 2);
 
@@ -1267,7 +1255,7 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
 
   drawLayerGuideCard(doc, M, layerGuideY, colW, layerGuideH, {
     title: 'PANDUAN LAYER 1 (LAPISAN GANJIL / DASAR: 1, 3, 5...)',
-    subtitle: `Pola ${l1PatternName} · ${layer1Boxes.length} dus/layer · Mulai dari sudut kiri-atas (#1 -> #${layer1Boxes.length})`,
+    subtitle: `Pola ${l1PatternName} · ${layer1Boxes.length} dus/layer · Urutan #1 -> #${layer1Boxes.length}`,
     boxes: layer1Boxes,
     internalGaps: activeEvaluation.oddInternalGaps,
     pallet,
@@ -1278,7 +1266,7 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
     title: 'PANDUAN LAYER 2 (LAPISAN GENAP / PENGUNCI: 2, 4, 6...)',
     subtitle:
       layer2Boxes.length > 0
-        ? `Pola ${l2PatternName} · ${layer2Boxes.length} dus/layer · Garis putus = jahitan Layer 1 di bawah`
+        ? `Pola ${l2PatternName} · ${layer2Boxes.length} dus/layer · Garis putus = jahitan Layer 1`
         : 'Simulasi saat ini hanya memiliki 1 layer',
     boxes: layer2Boxes,
     underlayBoxes: layer1Boxes,
@@ -1300,7 +1288,7 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
   // ============================================================================
   doc.addPage('a4', 'portrait');
 
-  // Page 2 Header (y = 8..25)
+  // Page 2 Header (y = 8..25) — carries quick-scan BCT / SF / OD / Berat Palet right in subtitle
   drawTactileReportHeader(doc, {
     x: M,
     y: 8,
@@ -1308,10 +1296,10 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
     h: 17,
     eyebrow: 'DIBUAT OLEH APLIKASI DIECUT.ROOM  |  DOKUMENTASI 3D ORTHOGRAPHIC & HEAT-MAP',
     title: '4 Sudut Pandang (Iso, Top, Front, Side) & Audit Heat-Map',
-    subtitle: `${projectTrimmed ? `Proyek: ${projectTrimmed}  |  ` : ''}Pola: ${activeEvaluation.label}  |  ${activeEvaluation.totalCases} dus (${activeEvaluation.layerCount} layer)  |  OD ${Math.round(od.length)}x${Math.round(od.width)}x${Math.round(od.depth)} mm`,
+    subtitle: `BCT ${activeEvaluation.effectivePalletBctKgf.toFixed(1)} kgf  |  SF ${sfActualText}  |  OD ${Math.round(od.length)}x${Math.round(od.width)}x${Math.round(od.depth)} mm  |  Berat ${activeEvaluation.grossLoadKg} kg`,
     statusLabel: statusMeta.label,
     statusBg: statusMeta.fg,
-    rightMeta: `Unit Load ${Math.round(activeEvaluation.footprintL)}x${Math.round(activeEvaluation.footprintW)}x${Math.round(activeEvaluation.totalStackHeightMm)} mm`,
+    rightMeta: `${activeEvaluation.totalCases} dus (${activeEvaluation.layerCount} lyr)${hasVehiclePage && vehicle ? ` · ${vehicle.name}` : ''}`,
     logoPng,
   });
 
@@ -1691,15 +1679,15 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
       title: `Simulasi ${isFloorPdf ? 'Floor Loading' : 'Muat Palet'} ${vehicle.name}`,
       subtitle:
         isFloorPdf && floorEvaluation
-          ? `${projectTrimmed ? `Proyek: ${projectTrimmed}  |  ` : ''}Pola ${floorEvaluation.layoutLabel}  |  ${floorEvaluation.casesPerLayer}x${floorEvaluation.layersLoaded} lyr  |  ${floorEvaluation.totalCases.toLocaleString('id-ID')} dus`
-          : `${projectTrimmed ? `Proyek: ${projectTrimmed}  |  ` : ''}Pola ${vehicleEvaluation.layoutLabel}  |  ${vehicleEvaluation.totalPallets} palet (${vehicleEvaluation.activeTiers} tier)  |  ${vehicleEvaluation.totalCases.toLocaleString('id-ID')} dus`,
+          ? `BCT ${activeEvaluation.effectivePalletBctKgf.toFixed(1)} kgf  |  OD ${Math.round(od.length)}x${Math.round(od.width)}x${Math.round(od.depth)} mm  |  ${floorEvaluation.totalCases.toLocaleString('id-ID')} dus (${floorEvaluation.layersLoaded} lyr)`
+          : `BCT ${activeEvaluation.effectivePalletBctKgf.toFixed(1)} kgf  |  SF ${sfActualText}  |  ${vehicleEvaluation.totalPallets} palet (${vehicleEvaluation.activeTiers} tier)  |  ${vehicleEvaluation.totalCases.toLocaleString('id-ID')} dus`,
       statusLabel: vStatusLabel,
       statusBg: vStatusBg,
       rightMeta: `Dalam ${vehicle.internalLengthMm}x${vehicle.internalWidthMm}x${vehicle.internalHeightMm} mm`,
       logoPng,
     });
 
-    // 4 KPI Summary Cards (y = 27.5..46.5)
+    // 4 KPI Summary Cards (No Product Capacity pcs) (y = 27.5..46.5)
     const vKpiY = 27.5;
     const vKpiH = 19;
     const vKpiGap = 2.8;
@@ -1710,7 +1698,7 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
             {
               title: 'TOTAL KARTON FLOOR LOAD',
               main: `${floorEvaluation.totalCases.toLocaleString('id-ID')} dus`,
-              sub: `${floorEvaluation.totalUnits.toLocaleString('id-ID')} pcs · Est ~${floorEvaluation.estimatedHandLoadMinutes} mnt`,
+              sub: `Pola ${floorEvaluation.layoutLabel} · Est ~${floorEvaluation.estimatedHandLoadMinutes} mnt`,
               accent: C_INK_DARK,
             },
             {
@@ -1747,9 +1735,9 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
               accent: C_INK_DARK,
             },
             {
-              title: 'TOTAL MASTER DUS & UNIT',
+              title: 'TOTAL MASTER DUS',
               main: `${vehicleEvaluation.totalCases.toLocaleString('id-ID')} dus`,
-              sub: `${vehicleEvaluation.totalUnits.toLocaleString('id-ID')} pcs (${activeEvaluation.totalCases}/palet)`,
+              sub: `${activeEvaluation.totalCases} dus/palet · Pola ${vehicleEvaluation.layoutLabel}`,
               accent: C_ACCENT,
             },
             {

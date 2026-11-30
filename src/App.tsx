@@ -784,7 +784,7 @@ export default function App() {
               {exportMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-[calc(100%+6px)] w-[min(276px,calc(100vw-24px))] surface-raised bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-modal)] border-[0.5px] border-[var(--line)] p-1.5 z-50 flex flex-col gap-0.5"
+                  className="tactile-popover-in absolute right-0 top-[calc(100%+6px)] w-[min(276px,calc(100vw-24px))] surface-raised bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-modal)] border-[0.5px] border-[var(--line)] p-1.5 z-50 flex flex-col gap-0.5"
                 >
                   <div className="px-2.5 pt-1 pb-1 text-[11px] leading-[14px] text-[var(--ink-10)] flex items-center justify-between gap-2">
                     <span>Dieline 2D CAD</span>
@@ -847,8 +847,8 @@ export default function App() {
                       </div>
                       <div className="text-[11px] text-[var(--ink-10)] leading-[14px] mt-0.5">
                         {config.pallet?.vehicle?.enabled
-                          ? '3 halaman: 4 POV 3D, Heat-Map & Armada'
-                          : '2 halaman: 4 POV 3D, Denah & Audit BCT'}
+                          ? '3 hal ringkas: BCT Header, 4 POV & Armada'
+                          : '2 hal ringkas: BCT Header, 4 POV & Denah'}
                       </div>
                     </div>
                   </button>
@@ -896,7 +896,7 @@ export default function App() {
                 {moreMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-[calc(100%+6px)] w-56 surface-raised bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-modal)] border-[0.5px] border-[var(--line)] p-1.5 z-50 flex flex-col gap-0.5"
+                    className="tactile-popover-in absolute right-0 top-[calc(100%+6px)] w-56 surface-raised bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-modal)] border-[0.5px] border-[var(--line)] p-1.5 z-50 flex flex-col gap-0.5"
                   >
                     {!showBctButtonInline && (
                       <button
@@ -1002,54 +1002,76 @@ export default function App() {
 
         {/* Middle Row: Unified Left Sidebar + Active Keep-Alive Viewport (locked above full-width Footer) */}
         <div className="relative flex-1 flex min-h-0 overflow-hidden">
-          {!focusMode &&
-            (isLeftOverlay ? (
-              <MobileGenieSheet
-                open={leftRailOpen}
-                isMobileGenie={showMobileBottomDock}
-                side="left"
-                dockOrigin="left"
-                ariaLabel={
-                  viewMode === 'pallet'
-                    ? 'Panel Konfigurasi Palletizer'
-                    : 'Panel Spesifikasi DieCut'
-                }
-                onClose={() => setLeftRailOpen(false)}
+          {isLeftOverlay ? (
+            <MobileGenieSheet
+              open={!focusMode && leftRailOpen}
+              isMobileGenie={showMobileBottomDock}
+              side="left"
+              dockOrigin="left"
+              ariaLabel={
+                viewMode === 'pallet'
+                  ? 'Panel Konfigurasi Palletizer'
+                  : 'Panel Spesifikasi DieCut'
+              }
+              onClose={() => setLeftRailOpen(false)}
+            >
+              {({ isCenteredMobile }) => renderUnifiedLeftSidebar(isCenteredMobile)}
+            </MobileGenieSheet>
+          ) : (
+            <div
+              aria-hidden={focusMode || !leftRailOpen}
+              className={`desktop-rail-shell flex shrink-0 min-h-0 overflow-hidden ${
+                !focusMode && leftRailOpen
+                  ? 'w-[332px] xl:w-[348px] opacity-100'
+                  : 'w-0 opacity-0 pointer-events-none'
+              }`}
+            >
+              <div
+                className={`desktop-rail-inner flex h-full w-[332px] xl:w-[348px] shrink-0 ${
+                  !focusMode && leftRailOpen ? 'translate-x-0 opacity-100' : '-translate-x-4 opacity-0'
+                }`}
               >
-                {({ isCenteredMobile }) => renderUnifiedLeftSidebar(isCenteredMobile)}
-              </MobileGenieSheet>
-            ) : (
-              leftRailOpen && renderUnifiedLeftSidebar(false)
-            ))}
+                {renderUnifiedLeftSidebar(false)}
+              </div>
+            </div>
+          )}
 
-          {/* Active Viewport + Subtle Edge Quick-Toggle Handles (Desktop & Tablet) */}
+          {/* Active Viewport + Spring Edge Quick-Toggle Handles (Desktop & Tablet) */}
           <div className="relative flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-            {!focusMode && !leftRailOpen && (
-              <button
-                type="button"
-                onClick={() => setLeftRailOpen(true)}
-                aria-label={`Buka panel ${leftRailLabel}`}
-                title={`Buka panel ${leftRailLabel}`}
-                className="hidden md:flex items-center gap-1.5 absolute left-0 top-1/2 -translate-y-1/2 z-20 h-11 px-2 rounded-r-[var(--radius-container)] bg-[var(--surface-top)]/95 backdrop-blur-sm border-[0.5px] border-l-0 border-[var(--line)] shadow-[var(--shadow-card)] text-[11px] font-medium text-[var(--ink-11)] hover:text-[var(--ink-12)] hover:bg-[var(--raised)] cursor-pointer transition-colors"
-              >
-                <SlidersHorizontal size={13} />
-                <span className="hidden lg:inline">{leftRailLabel}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setLeftRailOpen(true)}
+              tabIndex={!focusMode && !leftRailOpen ? 0 : -1}
+              aria-hidden={focusMode || leftRailOpen}
+              aria-label={`Buka panel ${leftRailLabel}`}
+              title={`Buka panel ${leftRailLabel}`}
+              className={`edge-toggle-spring hidden md:flex items-center gap-1.5 absolute left-0 top-1/2 -translate-y-1/2 z-20 h-11 px-2 rounded-r-[var(--radius-container)] bg-[var(--surface-top)]/95 backdrop-blur-sm border-[0.5px] border-l-0 border-[var(--line)] shadow-[var(--shadow-card)] text-[11px] font-medium text-[var(--ink-11)] hover:text-[var(--ink-12)] hover:bg-[var(--raised)] active:scale-[0.95] cursor-pointer ${
+                !focusMode && !leftRailOpen
+                  ? 'opacity-100 translate-x-0'
+                  : 'opacity-0 -translate-x-3 pointer-events-none'
+              }`}
+            >
+              <SlidersHorizontal size={13} />
+              <span className="hidden lg:inline">{leftRailLabel}</span>
+            </button>
 
-            {!focusMode && !bctOpen && (
-              <button
-                type="button"
-                onClick={() => setBctOpen(true)}
-                aria-label="Buka panel BCT Pro"
-                title="Buka panel BCT Pro"
-                className="hidden md:flex items-center gap-1.5 absolute right-0 top-1/2 -translate-y-1/2 z-20 h-11 px-2 rounded-l-[var(--radius-container)] bg-[var(--surface-top)]/95 backdrop-blur-sm border-[0.5px] border-r-0 border-[var(--line)] shadow-[var(--shadow-card)] text-[11px] font-medium text-[var(--ink-11)] hover:text-[var(--ink-12)] hover:bg-[var(--raised)] cursor-pointer transition-colors"
-              >
-                <span className={`size-[7px] rounded-full ${statusDotClass}`} />
-                <PanelRight size={13} />
-                <span className="hidden lg:inline">BCT</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setBctOpen(true)}
+              tabIndex={!focusMode && !bctOpen ? 0 : -1}
+              aria-hidden={focusMode || bctOpen}
+              aria-label="Buka panel BCT Pro"
+              title="Buka panel BCT Pro"
+              className={`edge-toggle-spring hidden md:flex items-center gap-1.5 absolute right-0 top-1/2 -translate-y-1/2 z-20 h-11 px-2 rounded-l-[var(--radius-container)] bg-[var(--surface-top)]/95 backdrop-blur-sm border-[0.5px] border-r-0 border-[var(--line)] shadow-[var(--shadow-card)] text-[11px] font-medium text-[var(--ink-11)] hover:text-[var(--ink-12)] hover:bg-[var(--raised)] active:scale-[0.95] cursor-pointer ${
+                !focusMode && !bctOpen
+                  ? 'opacity-100 translate-x-0'
+                  : 'opacity-0 translate-x-3 pointer-events-none'
+              }`}
+            >
+              <span className={`size-[7px] rounded-full ${statusDotClass}`} />
+              <PanelRight size={13} />
+              <span className="hidden lg:inline">BCT</span>
+            </button>
 
             <div
               className={
@@ -1151,9 +1173,16 @@ export default function App() {
           </div>
         </div>
 
-        {/* Clean Engineering Footer (Hidden on mobile, short landscape & Focus Mode for max canvas height) */}
-        {!focusMode && !isShortLandscape && (
-          <footer className="hidden md:flex h-[40px] border-t-[0.5px] border-[var(--line)] bg-[var(--surface-top)] items-center justify-between px-4 text-[12px] leading-[16px] text-[var(--ink-10)] gap-4 shrink-0">
+        {/* Clean Engineering Footer (Smooth collapse on Focus Mode; hidden on mobile & short landscape) */}
+        {!isShortLandscape && (
+          <footer
+            aria-hidden={focusMode}
+            className={`desktop-footer-shell hidden md:flex bg-[var(--surface-top)] items-center justify-between px-4 text-[12px] leading-[16px] text-[var(--ink-10)] gap-4 shrink-0 overflow-hidden ${
+              focusMode
+                ? 'h-0 opacity-0 border-t-0 pointer-events-none'
+                : 'h-[40px] opacity-100 border-t-[0.5px] border-[var(--line)]'
+            }`}
+          >
             <div className="flex items-center gap-3 min-w-0 overflow-hidden whitespace-nowrap">
               <span className="text-[var(--ink-12)] shrink-0">{activeStyle.shortName}</span>
               <span aria-hidden="true">·</span>
@@ -1204,37 +1233,48 @@ export default function App() {
         )}
       </main>
 
-      {!focusMode &&
-        (isRightOverlay ? (
-          <MobileGenieSheet
-            open={bctOpen}
-            isMobileGenie={showMobileBottomDock}
-            side="right"
-            dockOrigin="center"
-            ariaLabel="Panel BCT Pro"
-            onClose={handleCloseBct}
+      {isRightOverlay ? (
+        <MobileGenieSheet
+          open={!focusMode && bctOpen}
+          isMobileGenie={showMobileBottomDock}
+          side="right"
+          dockOrigin="center"
+          ariaLabel="Panel BCT Pro"
+          onClose={handleCloseBct}
+        >
+          {({ isCenteredMobile }) => (
+            <Suspense fallback={null}>
+              <BCTInspectorRail
+                config={config}
+                paths={paths}
+                analysis={analysis}
+                userId={authUser.id}
+                onChange={setConfig}
+                onOpenEngineeringSheet={handleOpenEngineeringFromBct}
+                onClose={handleCloseBct}
+                className={
+                  isCenteredMobile
+                    ? '!w-full !h-full !border-l-0'
+                    : 'relative z-10 shadow-[var(--shadow-modal)]'
+                }
+              />
+            </Suspense>
+          )}
+        </MobileGenieSheet>
+      ) : (
+        <div
+          aria-hidden={focusMode || !bctOpen}
+          className={`desktop-rail-shell flex shrink-0 min-h-0 overflow-hidden ${
+            !focusMode && bctOpen
+              ? 'w-[332px] xl:w-[348px] opacity-100'
+              : 'w-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            className={`desktop-rail-inner flex h-full w-[332px] xl:w-[348px] shrink-0 ${
+              !focusMode && bctOpen ? 'translate-x-0 opacity-100' : 'translate-x-4 opacity-0'
+            }`}
           >
-            {({ isCenteredMobile }) => (
-              <Suspense fallback={null}>
-                <BCTInspectorRail
-                  config={config}
-                  paths={paths}
-                  analysis={analysis}
-                  userId={authUser.id}
-                  onChange={setConfig}
-                  onOpenEngineeringSheet={handleOpenEngineeringFromBct}
-                  onClose={handleCloseBct}
-                  className={
-                    isCenteredMobile
-                      ? '!w-full !h-full !border-l-0'
-                      : 'relative z-10 shadow-[var(--shadow-modal)]'
-                  }
-                />
-              </Suspense>
-            )}
-          </MobileGenieSheet>
-        ) : (
-          bctOpen && (
             <Suspense
               fallback={
                 <div className="w-[332px] xl:w-[348px] shrink-0 border-l-[0.5px] border-[var(--line)] bg-[var(--ground)]" />
@@ -1250,24 +1290,31 @@ export default function App() {
                 onClose={handleCloseBct}
               />
             </Suspense>
-          )
-        ))}
+          </div>
+        </div>
+      )}
 
-      {/* Mobile Floating Thumb Dock (Portrait Mobile Full-Canvas Focus + 1-Tap Genie Panel Access) */}
-      {showMobileBottomDock && !focusMode && (
+      {/* Mobile Floating Thumb Dock (Portrait Mobile Full-Canvas Focus + Smooth iOS Spring Dock) */}
+      {showMobileBottomDock && (
         <nav
           aria-label="Kontrol cepat mobile"
-          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1 p-1 rounded-full bg-[var(--surface-top)]/95 backdrop-blur-md border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)]"
+          aria-hidden={focusMode}
+          className={`mobile-dock-spring fixed bottom-3 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1 p-1 rounded-full bg-[var(--surface-top)]/95 backdrop-blur-md border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)] ${
+            focusMode
+              ? 'translate-y-8 opacity-0 scale-95 pointer-events-none'
+              : 'translate-y-0 opacity-100 scale-100'
+          }`}
         >
           <button
             type="button"
+            tabIndex={focusMode ? -1 : 0}
             onClick={() => {
               const next = !leftRailOpen;
               if (next) setBctOpen(false);
               setLeftRailOpen(next);
             }}
             aria-pressed={leftRailOpen}
-            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
               leftRailOpen
                 ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
                 : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
@@ -1279,13 +1326,14 @@ export default function App() {
 
           <button
             type="button"
+            tabIndex={focusMode ? -1 : 0}
             onClick={() => {
               const next = !bctOpen;
               if (next) setLeftRailOpen(false);
               setBctOpen(next);
             }}
             aria-pressed={bctOpen}
-            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
               bctOpen
                 ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
                 : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
@@ -1297,9 +1345,10 @@ export default function App() {
 
           <button
             type="button"
+            tabIndex={focusMode ? -1 : 0}
             onClick={toggleFocusMode}
             aria-pressed={focusMode}
-            className="min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-12)] hover:bg-[var(--ink-3)] whitespace-nowrap cursor-pointer transition-colors"
+            className="min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-12)] hover:bg-[var(--ink-3)] whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150"
           >
             <Maximize2 size={14} />
             <span>Fokus</span>
@@ -1307,17 +1356,21 @@ export default function App() {
         </nav>
       )}
 
-      {/* Floating Exit Focus Pill (Always accessible on Mobile or Desktop Focus Mode) */}
-      {focusMode && (
-        <button
-          type="button"
-          onClick={toggleFocusMode}
-          className="fixed bottom-3 right-3 z-30 flex items-center gap-1.5 min-h-[42px] px-4 rounded-full bg-[var(--primary-bg)] text-[var(--primary-fg)] shadow-[var(--shadow-modal)] text-[12px] font-medium cursor-pointer active:scale-[0.97] transition-transform"
-        >
-          <Minimize2 size={14} />
-          <span>Keluar Fokus</span>
-        </button>
-      )}
+      {/* Floating Exit Focus Pill (Spring Reveal on Mobile or Desktop Focus Mode) */}
+      <button
+        type="button"
+        onClick={toggleFocusMode}
+        tabIndex={focusMode ? 0 : -1}
+        aria-hidden={!focusMode}
+        className={`mobile-dock-spring fixed bottom-3 right-3 z-30 flex items-center gap-1.5 min-h-[42px] px-4 rounded-full bg-[var(--primary-bg)] text-[var(--primary-fg)] shadow-[var(--shadow-modal)] text-[12px] font-medium cursor-pointer active:scale-[0.95] ${
+          focusMode
+            ? 'translate-y-0 opacity-100 scale-100'
+            : 'translate-y-6 opacity-0 scale-95 pointer-events-none'
+        }`}
+      >
+        <Minimize2 size={14} />
+        <span>Keluar Fokus</span>
+      </button>
 
       {/* Slide-Over Engineering, Costing & Field-Defect Sheet */}
       {engineeringSheetOpen && (

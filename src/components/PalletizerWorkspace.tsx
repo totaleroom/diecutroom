@@ -3690,10 +3690,9 @@ export default function PalletizerWorkspace({
 
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[var(--ground)] relative">
-      {/* Unified Left Sidebar Portal (when hosted inside App's shared DieCut.Room left rail shell) */}
+      {/* Unified Left Sidebar Portal (kept mounted while slot exists so desktop/mobile close animations stay fluid) */}
       {useExternalLeftRail &&
         isActive &&
-        railOpen &&
         leftRailSlotEl &&
         createPortal(renderLeftRailContent(false), leftRailSlotEl)}
 
@@ -4213,10 +4212,10 @@ export default function PalletizerWorkspace({
                   </div>
                   <ul className="space-y-0.5 pl-3.5 list-disc">
                     <li>
-                      <span className="font-medium text-[var(--ink-12)]">Hal 1:</span> Status Tumpukan, Spec &amp; Material, Tipe Palet &amp; Aksesori, Operating Conditions, Audit BCT, Audit Stabilitas, serta Diagram 2D Layer 1 &amp; Layer 2 (bernomor dus, panah orientasi, celah tengah, dimensi mm).
+                      <span className="font-medium text-[var(--ink-12)]">Hal 1:</span> Header Quick-Scan (BCT Efektif, Safety Factor, Dimensi OD, Berat Palet), Ringkasan Palet &amp; Armada, Spesifikasi Ringkas, Status Stabilitas, serta Diagram 2D Layer 1 &amp; Layer 2.
                     </li>
                     <li>
-                      <span className="font-medium text-[var(--ink-12)]">Hal 2:</span> 4 POV Normal (Iso, Top, Front, Side) + Panel Khusus Heat-Map (Iso &amp; Top) beserta legenda penguncian &amp; sudut gantung.
+                      <span className="font-medium text-[var(--ink-12)]">Hal 2:</span> 4 POV Normal (Iso, Top, Front, Side) + Panel Khusus Heat-Map (Iso &amp; Top) beserta legenda penguncian.
                     </li>
                     {vehicle.enabled && vehicleEvaluation && (
                       <li>
