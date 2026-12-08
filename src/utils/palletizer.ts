@@ -695,11 +695,11 @@ function solveGuillotinePack(
 
   const nLA = Math.floor((regX + 0.05) / boxL);
   const nWA = Math.floor((regZ + 0.05) / boxW);
-  const pureA = buildGridSlots(nLA, nWA, boxL, boxW, false, 0, 0, regZ, regX);
+  const pureA = buildGridSlots(nLA, nWA, boxL, boxW, false, 0, 0);
 
   const nLB = Math.floor((regX + 0.05) / boxW);
   const nWB = Math.floor((regZ + 0.05) / boxL);
-  const pureB = buildGridSlots(nLB, nWB, boxW, boxL, true, 0, 0, regZ, regX);
+  const pureB = buildGridSlots(nLB, nWB, boxW, boxL, true, 0, 0);
 
   let best: GuillotineResult =
     pureB.length > pureA.length
@@ -731,7 +731,7 @@ function solveGuillotinePack(
 
       for (let k = 1; k <= maxK; k++) {
         const cutX = k * stepX;
-        const leftZone = buildGridSlots(k, maxRows, stepX, stepZ, rot90, 0, 0, regZ);
+        const leftZone = buildGridSlots(k, maxRows, stepX, stepZ, rot90, 0, 0);
         const remX = regX - cutX;
         const rightRes = solveGuillotinePack(remX, regZ, boxL, boxW, depth - 1, memo);
 
@@ -760,7 +760,7 @@ function solveGuillotinePack(
 
       for (let k = 1; k <= maxK; k++) {
         const cutZ = k * stepZ;
-        const topZone = buildGridSlots(maxCols, k, stepX, stepZ, rot90, 0, 0, undefined, regX);
+        const topZone = buildGridSlots(maxCols, k, stepX, stepZ, rot90, 0, 0);
         const remZ = regZ - cutZ;
         const bottomRes = solveGuillotinePack(regX, remZ, boxL, boxW, depth - 1, memo);
 
@@ -831,8 +831,8 @@ function solveSplitBlockAlternate(
     if (maxRows0 > 0 && nColB > 0 && nRowB > 0) {
       evalCand(
         [
-          ...buildGridSlots(k, maxRows0, boxL, boxW, false, 0, 0, regZ),
-          ...buildGridSlots(nColB, nRowB, boxW, boxL, true, cutX, 0, regZ),
+          ...buildGridSlots(k, maxRows0, boxL, boxW, false, 0, 0),
+          ...buildGridSlots(nColB, nRowB, boxW, boxL, true, cutX, 0),
         ],
         true
       );
@@ -849,8 +849,8 @@ function solveSplitBlockAlternate(
     if (maxRows1 > 0 && nColB > 0 && nRowB > 0) {
       evalCand(
         [
-          ...buildGridSlots(k, maxRows1, boxW, boxL, true, 0, 0, regZ),
-          ...buildGridSlots(nColB, nRowB, boxL, boxW, false, cutX, 0, regZ),
+          ...buildGridSlots(k, maxRows1, boxW, boxL, true, 0, 0),
+          ...buildGridSlots(nColB, nRowB, boxL, boxW, false, cutX, 0),
         ],
         true
       );
@@ -863,6 +863,157 @@ function solveSplitBlockAlternate(
 
   candidates.sort((a, b) => b.offCenterScore - a.offCenterScore);
   return candidates[0]?.slots || centerSlots(multi.slots).centered;
+}
+
+/**
+ * Closes all inter-zone air gaps down to 0 mm via gravity compaction (-X then -Z),
+ * then optionally applies subtle narrow-side micro-alignment (<= 28 mm/split) or rigid
+ * strip centering so shorter zones stay aligned cleanly with outer edges while keeping
+ * primary inter-block seams tight and centered on the pallet.
+ */
+function compactSlotsTightly(slots: LayerSlot[], alignNarrowEnds = true): LayerSlot[] {
+  if (slots.length <= 1) return slots;
+
+  const cur = slots.map((s) => ({ ...s }));
+  let minX = Infinity;
+  let minZ = Infinity;
+  for (const s of cur) {
+    minX = Math.min(minX, s.x - s.sizeX / 2);
+    minZ = Math.min(minZ, s.z - s.sizeZ / 2);
+  }
+
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+
+    // Compact along -X so adjacent blocks close all horizontal air gaps to 0 mm
+    const orderX = cur.map((_, idx) => idx).sort((i, j) => (cur[i].x - cur[i].sizeX / 2) - (cur[j].x - cur[j].sizeX / 2));
+    for (const idx of orderX) {
+      const a = cur[idx];
+      const aL = a.x - a.sizeX / 2;
+      const aT = a.z - a.sizeZ / 2;
+      const aB = a.z + a.sizeZ / 2;
+      let limitX = minX;
+      for (let j = 0; j < cur.length; j++) {
+        if (j === idx) continue;
+        const b = cur[j];
+        const bR = b.x + b.sizeX / 2;
+        const bT = b.z - b.sizeZ / 2;
+        const bB = b.z + b.sizeZ / 2;
+        if (bR <= aL + 1.0 && Math.min(aB, bB) - Math.max(aT, bT) > 1.0) {
+          if (bR > limitX) limitX = bR;
+        }
+      }
+      if (aL > limitX + 0.25) {
+        cur[idx] = { ...a, x: round1(limitX + a.sizeX / 2) };
+        moved = true;
+      }
+    }
+
+    // Compact along -Z so adjacent blocks close all vertical air gaps to 0 mm
+    const orderZ = cur.map((_, idx) => idx).sort((i, j) => (cur[i].z - cur[i].sizeZ / 2) - (cur[j].z - cur[j].sizeZ / 2));
+    for (const idx of orderZ) {
+      const a = cur[idx];
+      const aT = a.z - a.sizeZ / 2;
+      const aL = a.x - a.sizeX / 2;
+      const aR = a.x + a.sizeX / 2;
+      let limitZ = minZ;
+      for (let j = 0; j < cur.length; j++) {
+        if (j === idx) continue;
+        const b = cur[j];
+        const bB = b.z + b.sizeZ / 2;
+        const bL = b.x - b.sizeX / 2;
+        const bR = b.x + b.sizeX / 2;
+        if (bB <= aT + 1.0 && Math.min(aR, bR) - Math.max(aL, bL) > 1.0) {
+          if (bB > limitZ) limitZ = bB;
+        }
+      }
+      if (aT > limitZ + 0.25) {
+        cur[idx] = { ...a, z: round1(limitZ + a.sizeZ / 2) };
+        moved = true;
+      }
+    }
+
+    if (!moved) break;
+  }
+
+  let compacted = !hasAnyOverlap(cur) ? cur : slots;
+  if (!alignNarrowEnds) return compacted;
+
+  // Step 1: Subtle micro-spread (<= 28 mm/gap) on shorter strips so outer ends align flush
+  // without ever opening the primary inter-zone seam between perpendicular blocks.
+  const microFlush = applyPerimeterFlush(compacted, 28);
+  if (microFlush.changed && !hasAnyOverlap(microFlush.slots)) {
+    compacted = microFlush.slots;
+  }
+
+  // Step 2: Center any remaining shorter rigid strip (where spread > 28mm or single carton)
+  // symmetrically within the overall outer span for balanced weight distribution.
+  let oMinX = Infinity;
+  let oMaxX = -Infinity;
+  let oMinZ = Infinity;
+  let oMaxZ = -Infinity;
+  for (const s of compacted) {
+    oMinX = Math.min(oMinX, s.x - s.sizeX / 2);
+    oMaxX = Math.max(oMaxX, s.x + s.sizeX / 2);
+    oMinZ = Math.min(oMinZ, s.z - s.sizeZ / 2);
+    oMaxZ = Math.max(oMaxZ, s.z + s.sizeZ / 2);
+  }
+  const oMidX = (oMinX + oMaxX) / 2;
+  const oMidZ = (oMinZ + oMaxZ) / 2;
+  const oSpanX = oMaxX - oMinX;
+  const oSpanZ = oMaxZ - oMinZ;
+
+  // Center shorter horizontal bands along X if shift creates zero overlap
+  const zBandKeys = new Map<string, number[]>();
+  compacted.forEach((s, idx) => {
+    const k = `${Math.round(s.z)}_${Math.round(s.sizeZ)}`;
+    const arr = zBandKeys.get(k) || [];
+    arr.push(idx);
+    zBandKeys.set(k, arr);
+  });
+  for (const indices of zBandKeys.values()) {
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (const idx of indices) {
+      bMin = Math.min(bMin, compacted[idx].x - compacted[idx].sizeX / 2);
+      bMax = Math.max(bMax, compacted[idx].x + compacted[idx].sizeX / 2);
+    }
+    const bSpan = bMax - bMin;
+    const dx = oMidX - (bMin + bMax) / 2;
+    if (bSpan < oSpanX - 2 && Math.abs(dx) > 1.5) {
+      const next = compacted.map((s, idx) =>
+        indices.includes(idx) ? { ...s, x: round1(s.x + dx) } : s
+      );
+      if (!hasAnyOverlap(next)) compacted = next;
+    }
+  }
+
+  // Center shorter vertical bands along Z if shift creates zero overlap
+  const xBandKeys = new Map<string, number[]>();
+  compacted.forEach((s, idx) => {
+    const k = `${Math.round(s.x)}_${Math.round(s.sizeX)}`;
+    const arr = xBandKeys.get(k) || [];
+    arr.push(idx);
+    xBandKeys.set(k, arr);
+  });
+  for (const indices of xBandKeys.values()) {
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (const idx of indices) {
+      bMin = Math.min(bMin, compacted[idx].z - compacted[idx].sizeZ / 2);
+      bMax = Math.max(bMax, compacted[idx].z + compacted[idx].sizeZ / 2);
+    }
+    const bSpan = bMax - bMin;
+    const dz = oMidZ - (bMin + bMax) / 2;
+    if (bSpan < oSpanZ - 2 && Math.abs(dz) > 1.5) {
+      const next = compacted.map((s, idx) =>
+        indices.includes(idx) ? { ...s, z: round1(s.z + dz) } : s
+      );
+      if (!hasAnyOverlap(next)) compacted = next;
+    }
+  }
+
+  return compacted;
 }
 
 function resolvePerimeterAlignmentChoice(
@@ -883,7 +1034,9 @@ function resolvePerimeterAlignmentChoice(
   oddInternalGaps: PalletInternalGap[];
   evenInternalGaps: PalletInternalGap[];
 } {
-  const compactCentered = centerSlots(compactSlots);
+  const tightPure = compactSlotsTightly(compactSlots, false);
+  const tightAligned = compactSlotsTightly(compactSlots, true);
+  const compactCentered = centerSlots(tightAligned);
   const compactSecond = pickBestInterlockTransform(compactCentered.centered, effL, effW);
   const compactOddGaps = measureInternalGaps(compactCentered.centered);
   const compactEvenGaps = measureInternalGaps(compactSecond.slots);
@@ -903,8 +1056,9 @@ function resolvePerimeterAlignmentChoice(
     };
   }
 
-  const maxGapCap = alignMode === 'flush' ? 240 : 60;
-  const flushRes = applyPerimeterFlush(compactCentered.centered, maxGapCap);
+  const flushBase = centerSlots(tightPure).centered;
+  const maxGapCap = alignMode === 'flush' ? 240 : 85;
+  const flushRes = applyPerimeterFlush(flushBase, maxGapCap);
   if (!flushRes.changed) {
     return {
       oddLayer: compactCentered.centered,
@@ -941,26 +1095,25 @@ function resolvePerimeterAlignmentChoice(
     };
   }
 
-  // 'auto': Choose Flush Perimeter only when center gap <= 60mm and corner/seam support improves without adding faults
+  // 'auto': Prioritize Tight Compaction centered on pallet; switch to Flush Perimeter ONLY when
+  // Rapat has severe hanging corners (faults > 0 or supportedCornerPct < 85%) and Flush substantially rescues them.
   const cFwd = measurePairBridging(compactSecond.slots, compactCentered.centered, useTierSheets);
   const cRev = measurePairBridging(compactCentered.centered, compactSecond.slots, useTierSheets);
   const cCorner = (cFwd.supportedCornerPct + cRev.supportedCornerPct) / 2;
-  const cSeam = (cFwd.seamLockPct + cRev.seamLockPct) / 2;
-  const cSupport = (cFwd.avgSupportPct + cRev.avgSupportPct) / 2;
   const cFault = Math.max(cFwd.faultCount, cRev.faultCount);
 
   const fFwd = measurePairBridging(flushSecond.slots, flushCentered.centered, useTierSheets);
   const fRev = measurePairBridging(flushCentered.centered, flushSecond.slots, useTierSheets);
   const fCorner = (fFwd.supportedCornerPct + fRev.supportedCornerPct) / 2;
-  const fSeam = (fFwd.seamLockPct + fRev.seamLockPct) / 2;
-  const fSupport = (fFwd.avgSupportPct + fRev.avgSupportPct) / 2;
   const fFault = Math.max(fFwd.faultCount, fRev.faultCount);
 
+  const hasSevereHangingCorners = cFault > 0 || cCorner < 85;
+  const flushRescuesCorners = fFault < cFault || fCorner >= cCorner + 8;
   const shouldUseFlush =
-    flushMaxGap <= 60 &&
-    fFault <= cFault &&
-    (fCorner > cCorner + 0.5 ||
-      (fCorner >= cCorner - 0.5 && fSeam >= cSeam - 0.5 && fSupport >= cSupport - 1.5));
+    hasSevereHangingCorners &&
+    flushRescuesCorners &&
+    flushMaxGap <= 85 &&
+    fFault <= cFault;
 
   if (shouldUseFlush) {
     return {

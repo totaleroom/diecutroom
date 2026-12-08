@@ -49,9 +49,12 @@ interface Artwork2DPanelProps {
   selectedElementId: string | null;
   onSelectElement: (id: string | null) => void;
   onChange: (next: Artwork2DConfig) => void;
-  onClose: () => void;
+  onClose?: () => void;
   activeTab?: ArtworkPanelTab;
   onActiveTabChange?: (tab: ArtworkPanelTab) => void;
+  embedded?: boolean;
+  is2DView?: boolean;
+  onSwitchTo2D?: () => void;
   className?: string;
 }
 
@@ -90,6 +93,9 @@ export default function Artwork2DPanel({
   onClose,
   activeTab: controlledTab,
   onActiveTabChange,
+  embedded = false,
+  is2DView = true,
+  onSwitchTo2D,
   className = '',
 }: Artwork2DPanelProps) {
   const [internalTab, setInternalTab] = useState<ArtworkPanelTab>('plakban');
@@ -321,37 +327,27 @@ export default function Artwork2DPanel({
     }
   };
 
-  return (
-    <aside
-      aria-label="Panel Artwork 2D"
-      className={`surface-rail w-[308px] xl:w-[324px] h-full bg-[var(--surface-top)] border-l-[0.5px] border-[var(--line)] flex flex-col shrink-0 min-h-0 ${className}`}
-    >
-      {/* Header */}
-      <div className="px-3.5 py-2.5 border-b-[0.5px] border-[var(--line)] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <Palette size={15} className="text-[var(--accent-10)] shrink-0" />
-          <div className="min-w-0">
-            <h2 className="text-[13px] leading-[17px] font-semibold text-[var(--ink-12)] truncate">
-              Artwork 2D Studio
-            </h2>
-            <p className="text-[10.5px] leading-[14px] text-[var(--ink-10)] truncate">
-              Ikut terekspor 1:1 mm ke SVG &amp; PDF
-            </p>
-          </div>
+  const innerContent = (
+    <>
+      {!is2DView && onSwitchTo2D && (
+        <div className="mx-4 mt-3 rounded-[var(--radius-control)] bg-[var(--accent-3)] border-[0.5px] border-[var(--accent-6)] px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] text-[var(--accent-11)] shrink-0">
+          <span>Buka kanvas 2D untuk melihat &amp; menggeser elemen Artwork.</span>
+          <button
+            type="button"
+            onClick={onSwitchTo2D}
+            className="px-2 py-1 rounded-[var(--radius-sm)] bg-[var(--accent-9)] text-white text-[10.5px] font-medium shrink-0 cursor-pointer hover:bg-[var(--accent-10)] transition-colors"
+          >
+            Buka 2D
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tutup panel Artwork 2D"
-          title="Tutup panel Artwork"
-          className="size-7 rounded-[var(--radius-control)] flex items-center justify-center text-[var(--ink-10)] hover:text-[var(--ink-12)] hover:bg-[var(--ink-3)] cursor-pointer shrink-0"
-        >
-          <X size={14} />
-        </button>
-      </div>
+      )}
 
       {/* 3 Sub-Tabs: Plakban | Pallet L2 | Kanvas */}
-      <div className="px-3.5 py-2 border-b-[0.5px] border-[var(--line)] shrink-0">
+      <div
+        className={`${
+          embedded ? 'px-4 py-2.5' : 'px-3.5 py-2'
+        } border-b-[0.5px] border-[var(--line)] shrink-0`}
+      >
         <TactileSegmented<ArtworkPanelTab>
           value={activeTab}
           onChange={setTab}
@@ -367,7 +363,11 @@ export default function Artwork2DPanel({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3.5 text-[12px]">
+      <div
+        className={`flex-1 overflow-y-auto ${
+          embedded ? 'px-4 py-3.5' : 'px-3.5 py-3'
+        } space-y-3.5 text-[12px]`}
+      >
         {/* TAB 1: ZONA ANTI-COUNTERFEIT (PLAKBAN) */}
         {activeTab === 'plakban' && (
           <div className="space-y-3.5">
@@ -1240,6 +1240,49 @@ export default function Artwork2DPanel({
           </div>
         )}
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className={`flex-1 flex flex-col min-h-0 ${className}`}>
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <aside
+      aria-label="Panel Artwork 2D"
+      className={`surface-rail w-[308px] xl:w-[324px] h-full bg-[var(--surface-top)] border-l-[0.5px] border-[var(--line)] flex flex-col shrink-0 min-h-0 ${className}`}
+    >
+      {/* Header */}
+      <div className="px-3.5 py-2.5 border-b-[0.5px] border-[var(--line)] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Palette size={15} className="text-[var(--accent-10)] shrink-0" />
+          <div className="min-w-0">
+            <h2 className="text-[13px] leading-[17px] font-semibold text-[var(--ink-12)] truncate">
+              Artwork 2D Studio
+            </h2>
+            <p className="text-[10.5px] leading-[14px] text-[var(--ink-10)] truncate">
+              Ikut terekspor 1:1 mm ke SVG &amp; PDF
+            </p>
+          </div>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup panel Artwork 2D"
+            title="Tutup panel Artwork"
+            className="size-7 rounded-[var(--radius-control)] flex items-center justify-center text-[var(--ink-10)] hover:text-[var(--ink-12)] hover:bg-[var(--ink-3)] cursor-pointer shrink-0"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      {innerContent}
     </aside>
   );
 }

@@ -104,7 +104,15 @@ export function TactileSegmented<T extends string>({
   const trackRadius = shape === 'pill' ? 'rounded-full' : 'rounded-[var(--radius-container)]';
   const pillRadius = shape === 'pill' ? 'rounded-full' : 'rounded-[var(--radius-control)]';
   const trackPadding = size === 'compact' ? 'p-[3px]' : 'p-1';
-  const optHeight = size === 'compact' ? 'h-[26px] px-2.5 text-[12px]' : 'h-[28px] px-3 text-[13px]';
+  const isDenseFullWidth = fullWidth && options.length >= 4;
+  const optHeight =
+    size === 'compact'
+      ? isDenseFullWidth
+        ? 'h-[26px] px-1 text-[11.5px]'
+        : 'h-[26px] px-2.5 text-[12px]'
+      : isDenseFullWidth
+      ? 'h-[28px] px-1.5 text-[12px]'
+      : 'h-[28px] px-3 text-[13px]';
 
   return (
     <div

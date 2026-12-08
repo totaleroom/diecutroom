@@ -181,7 +181,7 @@ export default function MobileGenieSheet({
 
     return (
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center px-3 pt-14 pb-[74px]"
+        className="fixed inset-0 z-40 flex items-end sm:items-center justify-center px-3 pt-12 pb-[max(14px,env(safe-area-inset-bottom))]"
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
@@ -215,7 +215,7 @@ export default function MobileGenieSheet({
           onTransitionEnd={() => {
             if (isSnappingBack) setIsSnappingBack(false);
           }}
-          className={`relative z-10 w-[min(372px,calc(100vw-24px))] h-[min(78dvh,640px)] rounded-[var(--radius-feature)] overflow-hidden border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)] bg-[var(--ground)] flex flex-col ${panelAnimClass}`}
+          className={`relative z-10 w-[min(380px,calc(100vw-24px))] h-[min(85dvh,700px)] rounded-[var(--radius-feature)] overflow-hidden border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)] bg-[var(--ground)] flex flex-col ${panelAnimClass}`}
         >
           {/* iOS-Style Top Grabber Zone (Swipe Down to Dismiss) */}
           <div

@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
 import {
+  Artwork2DConfig,
   BoxConfig,
   BOX_STYLES,
+  DEFAULT_ARTWORK_2D_CONFIG,
+  DEFAULT_CASE_PACK_CONFIG,
+  DEFAULT_PALLET_CONFIG,
   FLUTE_TYPES,
   PERFORATION_OPTIONS,
   PERFORATION_RULE_PRESETS,
@@ -13,8 +17,21 @@ import {
   PerforationType,
 } from '../types';
 import { validateITF14, fixITF14CheckDigit } from '../utils/units';
-import { parseSubstanceString } from '../utils/engineering';
+import {
+  computeBoardBurstKpa,
+  computeCaseGrossWeightKg,
+  computeSurfaceFrictionCoeff,
+  getEffectiveProductNetWeightKg,
+  parseSubstanceString,
+} from '../utils/engineering';
+import {
+  evaluateAllPalletPatternsCached,
+  normalizePalletEdgeMarginMm,
+  pickOptimalPatternType,
+} from '../utils/palletizer';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { ArrowUpRight, Info, PanelLeftClose } from 'lucide-react';
+import type { ArtworkPanelTab } from './Artwork2DPanel';
 import {
   TactileButton,
   TactileCheckbox,
@@ -25,6 +42,10 @@ import {
   TactileTextareaWell,
 } from './tactile/TactileUI';
 
+const Artwork2DPanel = lazyWithRetry(() => import('./Artwork2DPanel'));
+
+export type SidebarTab = 'structure' | 'features' | 'metadata' | 'artwork';
+
 interface SidebarProps {
   config: BoxConfig;
   paths: DielinePaths;
@@ -32,11 +53,17 @@ interface SidebarProps {
   onChange: (config: BoxConfig) => void;
   onOpenEngineering: () => void;
   onClose?: () => void;
+  activeTab?: SidebarTab;
+  onActiveTabChange?: (tab: SidebarTab) => void;
+  artworkSubTab?: ArtworkPanelTab;
+  onArtworkSubTabChange?: (tab: ArtworkPanelTab) => void;
+  selectedArtworkElementId?: string | null;
+  onSelectArtworkElement?: (id: string | null) => void;
+  is2DView?: boolean;
+  onSwitchTo2D?: () => void;
   embedded?: boolean;
   className?: string;
 }
-
-type SidebarTab = 'structure' | 'features' | 'metadata';
 
 function Sidebar({
   config,
@@ -45,10 +72,108 @@ function Sidebar({
   onChange,
   onOpenEngineering,
   onClose,
+  activeTab: controlledActiveTab,
+  onActiveTabChange,
+  artworkSubTab: controlledArtworkSubTab,
+  onArtworkSubTabChange,
+  selectedArtworkElementId: controlledSelectedArtworkId,
+  onSelectArtworkElement,
+  is2DView = true,
+  onSwitchTo2D,
   embedded = false,
   className = '',
 }: SidebarProps) {
-  const [activeTab, setActiveTab] = useState<SidebarTab>('structure');
+  const [localActiveTab, setLocalActiveTab] = useState<SidebarTab>('structure');
+  const [localArtworkSubTab, setLocalArtworkSubTab] = useState<ArtworkPanelTab>('plakban');
+  const [localSelectedArtworkId, setLocalSelectedArtworkId] = useState<string | null>(null);
+
+  const activeTab = controlledActiveTab ?? localActiveTab;
+  const setActiveTab = onActiveTabChange ?? setLocalActiveTab;
+  const artworkSubTab = controlledArtworkSubTab ?? localArtworkSubTab;
+  const setArtworkSubTab = onArtworkSubTabChange ?? setLocalArtworkSubTab;
+  const selectedArtworkElementId =
+    controlledSelectedArtworkId !== undefined
+      ? controlledSelectedArtworkId
+      : localSelectedArtworkId;
+  const setSelectedArtworkElementId = onSelectArtworkElement ?? setLocalSelectedArtworkId;
+
+  const artwork: Artwork2DConfig = useMemo(() => {
+    const raw = config.artwork;
+    if (!raw) return DEFAULT_ARTWORK_2D_CONFIG;
+    return {
+      antiCounterfeit: {
+        ...DEFAULT_ARTWORK_2D_CONFIG.antiCounterfeit,
+        ...(raw.antiCounterfeit || {}),
+        flaps: {
+          ...DEFAULT_ARTWORK_2D_CONFIG.antiCounterfeit.flaps,
+          ...(raw.antiCounterfeit?.flaps || {}),
+        },
+      },
+      palletMarks: {
+        ...DEFAULT_ARTWORK_2D_CONFIG.palletMarks,
+        ...(raw.palletMarks || {}),
+      },
+      elements: Array.isArray(raw.elements) ? raw.elements : [],
+    };
+  }, [config.artwork]);
+
+  const handleArtworkChange = useCallback(
+    (next: Artwork2DConfig) => {
+      onChange({ ...config, artwork: next });
+    },
+    [config, onChange]
+  );
+
+  const syncedPalletEvaluation = useMemo(() => {
+    if (activeTab !== 'artwork') return null;
+    try {
+      const rawPallet = config.pallet || DEFAULT_PALLET_CONFIG;
+      const normMargin = normalizePalletEdgeMarginMm(rawPallet.allowedOverhangMm);
+      const palletNorm =
+        rawPallet.allowedOverhangMm === normMargin
+          ? rawPallet
+          : { ...rawPallet, allowedOverhangMm: normMargin };
+      const netKg = getEffectiveProductNetWeightKg(config);
+      const grossKg = computeCaseGrossWeightKg(
+        netKg,
+        analysis.netBoxAreaSqm,
+        analysis.boardGsm
+      );
+      const unitsPerCase = (config.casePack || DEFAULT_CASE_PACK_CONFIG).unitsPerCase || 1;
+      const phys = {
+        surfaceFrictionCoeff: computeSurfaceFrictionCoeff(config.engineering),
+        burstStrengthKpa: computeBoardBurstKpa(config.engineering, config.boardGrade),
+        fluteThicknessMm: config.fluteThickness,
+        boardGrade: config.boardGrade,
+        boxStyle: config.boxStyle,
+        engineering: config.engineering,
+      };
+      const evals = evaluateAllPalletPatternsCached(
+        palletNorm,
+        paths.info.outerDimensions,
+        grossKg,
+        analysis.correctedBctKgf,
+        config.engineering.safetyFactor,
+        unitsPerCase,
+        phys
+      );
+      const recMode = palletNorm.recommendationMode || 'smart';
+      const isAuto = palletNorm.patternAutoMode !== false;
+      const targetPattern = isAuto
+        ? pickOptimalPatternType(evals, recMode)
+        : palletNorm.patternType;
+      return evals.find((e) => e.patternType === targetPattern) || evals[0] || null;
+    } catch {
+      return null;
+    }
+  }, [
+    activeTab,
+    config,
+    paths.info.outerDimensions,
+    analysis.netBoxAreaSqm,
+    analysis.boardGsm,
+    analysis.correctedBctKgf,
+  ]);
 
   const handleChange = <K extends keyof BoxConfig>(field: K, value: BoxConfig[K]) => {
     onChange({ ...config, [field]: value });
@@ -204,8 +329,8 @@ function Sidebar({
 
   const panelInner = (
     <div className="rail-panel-swap flex-1 flex flex-col min-h-0">
-      {/* Tactile 3-Tab Navigation */}
-      <div className="px-4 py-2.5 border-b-[0.5px] border-[var(--line)] shrink-0">
+      {/* Tactile 4-Tab Navigation (1-Row Balanced: Structure | Pre-press | Title | Artwork) */}
+      <div className="px-3 py-2.5 border-b-[0.5px] border-[var(--line)] shrink-0">
         <TactileSegmented
           value={activeTab}
           onChange={setActiveTab}
@@ -216,12 +341,40 @@ function Sidebar({
           options={[
             { value: 'structure', label: 'Structure' },
             { value: 'features', label: 'Pre-press' },
-            { value: 'metadata', label: 'Title block' },
+            { value: 'metadata', label: 'Title' },
+            { value: 'artwork', label: 'Artwork' },
           ]}
         />
       </div>
 
-      {/* Scrollable Tab Body */}
+      {/* Scrollable Tab Body (Artwork Studio manages its own sticky sub-tabs & scroll container) */}
+      {activeTab === 'artwork' ? (
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-[12px] text-[var(--ink-10)]">
+                Memuat Artwork Studio...
+              </div>
+            }
+          >
+            <Artwork2DPanel
+              embedded
+              artwork={artwork}
+              paths={paths}
+              flapGapMm={config.advanced.flapGap}
+              boxStyle={config.boxStyle}
+              palletEvaluation={syncedPalletEvaluation}
+              selectedElementId={selectedArtworkElementId}
+              onSelectElement={setSelectedArtworkElementId}
+              onChange={handleArtworkChange}
+              activeTab={artworkSubTab}
+              onActiveTabChange={setArtworkSubTab}
+              is2DView={is2DView}
+              onSwitchTo2D={onSwitchTo2D}
+            />
+          </Suspense>
+        </div>
+      ) : (
       <div className="flex-1 p-4 space-y-5 overflow-y-auto">
         {activeTab === 'structure' && (
           <>
@@ -835,6 +988,7 @@ function Sidebar({
           </>
         )}
       </div>
+      )}
     </div>
   );
 

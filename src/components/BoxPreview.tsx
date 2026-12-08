@@ -6,7 +6,6 @@ import {
   Layers,
   RotateCcw,
   ChevronDown,
-  Palette,
 } from 'lucide-react';
 import JsBarcode from 'jsbarcode';
 import {
@@ -27,6 +26,7 @@ import {
   computeBoardBurstKpa,
   computeCaseGrossWeightKg,
   computeSurfaceFrictionCoeff,
+  getEffectiveProductNetWeightKg,
 } from '../utils/engineering';
 import {
   evaluateAllPalletPatternsCached,
@@ -41,7 +41,7 @@ import {
 } from '../utils/palletizerVectorExport';
 import { scheduleIdleWork } from '../utils/browserEngine';
 import { computePlakbanZoneMetrics, PlakbanZoneMetrics } from '../utils/dieline';
-import Artwork2DPanel, { ArtworkPanelTab } from './Artwork2DPanel';
+import type { ArtworkPanelTab } from './Artwork2DPanel';
 import {
   TactileButton,
   TactileCheckbox,
@@ -59,6 +59,11 @@ interface BoxPreviewProps {
   onChangeConfig?: (updater: BoxConfig | ((prev: BoxConfig) => BoxConfig)) => void;
   hasMobileFloatingDock?: boolean;
   focusMode?: boolean;
+  artworkModeActive?: boolean;
+  artworkTab?: ArtworkPanelTab;
+  onArtworkTabChange?: (tab: ArtworkPanelTab) => void;
+  selectedElementId?: string | null;
+  onSelectElement?: (id: string | null) => void;
   pdfExportTrigger?: number;
   onPdfExportTriggered?: () => void;
   svgExportTrigger?: number;
@@ -109,6 +114,11 @@ export default function BoxPreview({
   onChangeConfig,
   hasMobileFloatingDock = false,
   focusMode = false,
+  artworkModeActive = false,
+  artworkTab: controlledArtworkTab,
+  onArtworkTabChange,
+  selectedElementId: controlledSelectedElementId,
+  onSelectElement,
   pdfExportTrigger = 0,
   onPdfExportTriggered,
   svgExportTrigger = 0,
@@ -123,9 +133,14 @@ export default function BoxPreview({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
-  const [artworkPanelOpen, setArtworkPanelOpen] = useState(false);
-  const [artworkTab, setArtworkTab] = useState<ArtworkPanelTab>('plakban');
-  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [localArtworkTab, setLocalArtworkTab] = useState<ArtworkPanelTab>('plakban');
+  const [localSelectedElementId, setLocalSelectedElementId] = useState<string | null>(null);
+  const artworkPanelOpen = artworkModeActive;
+  const artworkTab = controlledArtworkTab ?? localArtworkTab;
+  const setArtworkTab = onArtworkTabChange ?? setLocalArtworkTab;
+  const selectedElementId =
+    controlledSelectedElementId !== undefined ? controlledSelectedElementId : localSelectedElementId;
+  const setSelectedElementId = onSelectElement ?? setLocalSelectedElementId;
   const [exportingPdf, setExportingPdf] = useState(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
@@ -198,19 +213,13 @@ export default function BoxPreview({
     return raw.allowedOverhangMm === norm ? raw : { ...raw, allowedOverhangMm: norm };
   }, [config.pallet]);
 
-  const netProductWeightKg = config.product?.netWeightKg;
+  const effectiveNetWeightKg = getEffectiveProductNetWeightKg(config);
   const unitsPerCaseForPallet = (config.casePack || DEFAULT_CASE_PACK_CONFIG).unitsPerCase || 1;
 
   const syncedPalletEvaluation = useMemo(() => {
     try {
-      const netKg =
-        typeof netProductWeightKg === 'number' &&
-        Number.isFinite(netProductWeightKg) &&
-        netProductWeightKg > 0
-          ? Math.round(netProductWeightKg * 100) / 100
-          : 1.0;
       const grossKg = computeCaseGrossWeightKg(
-        netKg,
+        effectiveNetWeightKg,
         analysis?.netBoxAreaSqm ?? paths.info.totalAreaSqM,
         analysis?.boardGsm ?? 450
       );
@@ -245,7 +254,7 @@ export default function BoxPreview({
     palletForVector,
     paths.info.outerDimensions,
     paths.info.totalAreaSqM,
-    netProductWeightKg,
+    effectiveNetWeightKg,
     unitsPerCaseForPallet,
     config.engineering,
     config.boardGrade,
@@ -991,25 +1000,6 @@ export default function BoxPreview({
               </div>
             )}
           </div>
-
-          {/* Dedicated 2D Artwork Studio Toggle Button (Tab 2D only) */}
-          {onChangeConfig && (
-            <TactileButton
-              type="button"
-              variant={artworkPanelOpen ? 'primary' : 'secondary'}
-              size="compact"
-              className="px-2 sm:px-2.5 gap-1 shrink-0"
-              aria-pressed={artworkPanelOpen}
-              onClick={() => {
-                setLayersOpen(false);
-                setArtworkPanelOpen((v) => !v);
-              }}
-              title="Buka panel Artwork 2D (Plakban Anti-Counterfeit, Vektor Pallet Flap L2 & Kanvas Kustom)"
-            >
-              <Palette size={13} className="shrink-0" />
-              <span className="whitespace-nowrap">Artwork</span>
-            </TactileButton>
-          )}
 
           {(pan.x !== 0 || pan.y !== 0 || zoom !== 1) && (
             <TactileButton
@@ -2153,31 +2143,6 @@ export default function BoxPreview({
           </svg>
         </div>
       </div>
-
-      {/* Dedicated 2D Artwork Side Panel (Docked on Large Screens, Crisp Overlay Drawer on Compact/Mobile) */}
-      {artworkPanelOpen && onChangeConfig && (
-        <>
-          <div
-            className="lg:hidden absolute inset-0 bg-[var(--backdrop)]/40 z-20"
-            onClick={() => setArtworkPanelOpen(false)}
-            aria-hidden="true"
-          />
-          <Artwork2DPanel
-            artwork={artwork}
-            paths={paths}
-            flapGapMm={config.advanced.flapGap}
-            boxStyle={config.boxStyle}
-            palletEvaluation={syncedPalletEvaluation}
-            selectedElementId={selectedElementId}
-            onSelectElement={setSelectedElementId}
-            onChange={updateArtwork}
-            onClose={() => setArtworkPanelOpen(false)}
-            activeTab={artworkTab}
-            onActiveTabChange={setArtworkTab}
-            className="absolute inset-y-0 right-0 z-30 shadow-[var(--shadow-modal)] w-[min(320px,92vw)] lg:static lg:z-auto lg:shadow-none lg:w-[308px] xl:w-[324px]"
-          />
-        </>
-      )}
       </div>
     </div>
   );

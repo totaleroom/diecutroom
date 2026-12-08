@@ -407,7 +407,11 @@ function deduplicateAndMergeSegments(segments: VectorSegment[], tolMm = 0.08): V
 
 /**
  * Generates clean 3-point open chevron segments on top of a carton at (cx, cz),
- * matching classic corrugated pallet pattern orientation marks (v, >, <, ^).
+ * matching Palletizer 3D & Top-View orientation 1:1:
+ *   0°   -> +X (right, >)
+ *   90°  -> -Z (up,    ^)
+ *   180° -> -X (left,  <)
+ *   270° -> +Z (down,  v)
  */
 function buildChevron2DPoints(
   cx: number,
@@ -416,31 +420,26 @@ function buildChevron2DPoints(
   sizeZ: number,
   angleDeg: 0 | 90 | 180 | 270
 ): [Pt2, Pt2, Pt2] {
-  const isHoriz = sizeX >= sizeZ;
-  const longSpan = isHoriz ? sizeX : sizeZ;
-  const shortSpan = isHoriz ? sizeZ : sizeX;
+  const alongSpan = angleDeg === 0 || angleDeg === 180 ? sizeX : sizeZ;
+  const acrossSpan = angleDeg === 0 || angleDeg === 180 ? sizeZ : sizeX;
 
-  // Wide, clean industrial chevron proportions matching reference images
-  const halfBase = Math.min(longSpan * 0.27, shortSpan * 0.62);
-  const apexDepth = Math.min(shortSpan * 0.14, halfBase * 0.45);
+  // Crisp TOPS-style directional chevron sized proportionally inside the carton footprint
+  const arm = Math.min(alongSpan * 0.24, acrossSpan * 0.30);
+  const tailX = -arm * 0.55;
+  const tipX = arm * 0.72;
+  const wingZ = arm * 0.78;
 
-  if (isHoriz) {
-    // Horizontal box: chevron runs along X, apex points +Z (0°) or -Z (180°)
-    const dir = angleDeg === 180 || angleDeg === 270 ? -1 : 1;
-    return [
-      { u: cx - halfBase, v: cz - dir * apexDepth * 0.45 },
-      { u: cx, v: cz + dir * apexDepth * 0.65 },
-      { u: cx + halfBase, v: cz - dir * apexDepth * 0.45 },
-    ];
-  } else {
-    // Vertical box: chevron runs along Z, apex points +X (90°) or -X (270°)
-    const dir = angleDeg === 270 || angleDeg === 180 ? -1 : 1;
-    return [
-      { u: cx - dir * apexDepth * 0.45, v: cz - halfBase },
-      { u: cx + dir * apexDepth * 0.65, v: cz },
-      { u: cx - dir * apexDepth * 0.45, v: cz + halfBase },
-    ];
-  }
+  // Exact Three.js right-handed Y rotation (worldX = lx*cos - lz*sin(-rad), worldZ = lx*sin(-rad) + lz*cos)
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(-rad);
+  const sin = Math.sin(-rad);
+
+  const rot = (lx: number, lz: number): Pt2 => ({
+    u: cx + lx * cos - lz * sin,
+    v: cz + lx * sin + lz * cos,
+  });
+
+  return [rot(tailX, -wingZ), rot(tipX, 0), rot(tailX, wingZ)];
 }
 
 /**
@@ -544,7 +543,7 @@ function buildTopViewLayerVectors(
     maxY: b.z + b.sizeZ / 2,
   }));
 
-  // 1. Pallet outer rectangle + 6 vertical slats (matching reference Image 2)
+  // 1. Pallet outer rectangle + 7 horizontal wooden deck slats running along pL (matching 3D Palletizer & Isometric)
   const rawPalletSegsWorld: VectorSegment[] = [
     // Outer perimeter
     { x1: -pL / 2, y1: -pW / 2, x2: pL / 2, y2: -pW / 2 },
@@ -553,18 +552,18 @@ function buildTopViewLayerVectors(
     { x1: -pL / 2, y1: pW / 2, x2: -pL / 2, y2: -pW / 2 },
   ];
 
-  const slatCount = 6;
-  const slatWidth = Math.max(32, pL * 0.036);
-  const slatMarginX = pL * 0.12;
-  const usableSpan = pL - slatMarginX * 2;
+  const slatCount = 7;
+  const slatWidth = (pW * 0.72) / slatCount;
   for (let i = 0; i < slatCount; i++) {
-    const sx = -pL / 2 + slatMarginX + (slatCount > 1 ? (usableSpan * i) / (slatCount - 1) : 0);
-    const sx0 = sx - slatWidth / 2;
-    const sx1 = sx + slatWidth / 2;
-    rawPalletSegsWorld.push(
-      { x1: sx0, y1: -pW / 2, x2: sx0, y2: pW / 2 },
-      { x1: sx1, y1: -pW / 2, x2: sx1, y2: pW / 2 }
-    );
+    const zPos = -pW / 2 + slatWidth / 2 + (i * (pW - slatWidth)) / (slatCount - 1);
+    const sz0 = zPos - slatWidth / 2;
+    const sz1 = zPos + slatWidth / 2;
+    if (i > 0) {
+      rawPalletSegsWorld.push({ x1: -pL / 2, y1: sz0, x2: pL / 2, y2: sz0 });
+    }
+    if (i < slatCount - 1) {
+      rawPalletSegsWorld.push({ x1: -pL / 2, y1: sz1, x2: pL / 2, y2: sz1 });
+    }
   }
 
   const clippedPalletSegs: VectorSegment[] = [];
@@ -646,41 +645,56 @@ function buildIsometricStackVectors(
   const pW = Math.max(200, pallet.palletWidthMm);
   const pH = Math.max(80, pallet.palletHeightMm);
 
-  const deckH = Math.min(26, Math.max(18, pH * 0.17));
-  const runnerH = pH - deckH;
-  const stringerThick = Math.min(70, Math.max(42, pL * 0.052));
+  const deckT = Math.min(24, Math.max(16, pH * 0.16));
+  const runnerT = deckT;
+  const blockTopY = Math.max(runnerT + 40, pH - deckT);
+  const runnerW = Math.min(100, Math.max(52, pW * 0.1));
+  const blockL = Math.min(140, Math.max(64, pL * 0.12));
 
   const cuboids: Cuboid3D[] = [];
 
-  // 1. Pallet 3 longitudinal stringer legs running along Z (at left, center, right X)
-  // This produces the exact 3-leg front-left profile seen in industrial pallet icons (Image 3).
-  const stringerXs = [-pL / 2 + stringerThick / 2, 0, pL / 2 - stringerThick / 2];
-  for (const sx of stringerXs) {
+  // 1. 4-Way Block Pallet: 3 bottom runners running along X (pL), matching Palletizer 3D 1:1
+  const zCoords = [-pW / 2 + runnerW / 2, 0, pW / 2 - runnerW / 2];
+  for (const bz of zCoords) {
     cuboids.push({
-      x0: sx - stringerThick / 2,
-      x1: sx + stringerThick / 2,
+      x0: -pL / 2,
+      x1: pL / 2,
       y0: 0,
-      y1: runnerH,
-      z0: -pW / 2,
-      z1: pW / 2,
+      y1: runnerT,
+      z0: bz - runnerW / 2,
+      z1: bz + runnerW / 2,
       category: 'pallet',
     });
   }
 
-  // 2. Pallet top deck planks spanning across X (7 spaced boards along Z)
-  const plankCount = 7;
-  const plankGap = Math.max(12, pW * 0.022);
-  const plankDepth = (pW - plankGap * (plankCount - 1)) / plankCount;
-  for (let i = 0; i < plankCount; i++) {
-    const z0 = -pW / 2 + i * (plankDepth + plankGap);
-    const z1 = z0 + plankDepth;
+  // 2. 9 stringer blocks (3x3 grid) creating 2 clear forklift entry openings on BOTH +Z and +X sides
+  const xCoords = [-pL / 2 + blockL / 2, 0, pL / 2 - blockL / 2];
+  for (const bx of xCoords) {
+    for (const bz of zCoords) {
+      cuboids.push({
+        x0: bx - blockL / 2,
+        x1: bx + blockL / 2,
+        y0: runnerT,
+        y1: blockTopY,
+        z0: bz - runnerW / 2,
+        z1: bz + runnerW / 2,
+        category: 'pallet',
+      });
+    }
+  }
+
+  // 3. 7 top deckboards spanning along X (pL), spaced along Z (pW), matching Palletizer 3D & Top View
+  const slatCount = 7;
+  const slatWidth = (pW * 0.72) / slatCount;
+  for (let i = 0; i < slatCount; i++) {
+    const zPos = -pW / 2 + slatWidth / 2 + (i * (pW - slatWidth)) / (slatCount - 1);
     cuboids.push({
       x0: -pL / 2,
       x1: pL / 2,
-      y0: runnerH,
+      y0: blockTopY,
       y1: pH,
-      z0,
-      z1,
+      z0: zPos - slatWidth / 2,
+      z1: zPos + slatWidth / 2,
       category: 'pallet',
     });
   }
@@ -1189,19 +1203,34 @@ export function getPalletVectorSceneCacheKey(
   evaluation: PalletPatternEvaluation,
   options: PalletVectorExportOptions
 ): string {
-  const first = evaluation.placements?.[0];
-  const last = evaluation.placements?.[evaluation.placements.length - 1];
+  // Deterministic 32-bit geometry + angle fingerprint across all placements so any shift/rotation/compaction invalidates cache
+  let geomHash = 2166136261;
+  const placements = evaluation.placements || [];
+  for (let i = 0; i < placements.length; i++) {
+    const b = placements[i];
+    const sig =
+      ((b.layer & 0xff) << 24) ^
+      ((Math.round(b.x) & 0xfff) << 12) ^
+      (Math.round(b.z) & 0xfff) ^
+      ((Math.round(b.sizeX) & 0x3ff) << 10) ^
+      (Math.round(b.sizeZ) & 0x3ff) ^
+      ((b.angleDeg & 0x1ff) << 18);
+    geomHash = Math.imul(geomHash ^ sig, 16777619) >>> 0;
+  }
   return [
+    'v3-4way-pallet',
     pallet.palletLengthMm,
     pallet.palletWidthMm,
     pallet.palletHeightMm,
+    pallet.perimeterAlignMode || 'auto',
+    pallet.allowedOverhangMm,
+    pallet.manualLayerCount ?? 'auto',
     evaluation.patternType,
     evaluation.casesPerLayer,
     evaluation.layerCount,
     evaluation.totalCases,
-    evaluation.placements?.length ?? 0,
-    first ? `${Math.round(first.x)}:${Math.round(first.z)}:${Math.round(first.sizeX)}:${Math.round(first.sizeZ)}` : '',
-    last ? `${Math.round(last.x)}:${Math.round(last.y)}:${Math.round(last.z)}` : '',
+    placements.length,
+    geomHash.toString(36),
     options.includeFramesAndText ? 1 : 0,
     options.includeMaxStackPanel ? 1 : 0,
     options.strokePreset,

@@ -48,6 +48,8 @@ const PalletizerWorkspace = lazyWithRetry(() => import('./components/PalletizerW
 const EngineeringSheet = lazyWithRetry(() => import('./components/EngineeringSheet'));
 const AdminUsersModal = lazyWithRetry(() => import('./components/AdminUsersModal'));
 const ProjectsModal = lazyWithRetry(() => import('./components/ProjectsModal'));
+import type { SidebarTab } from './components/Sidebar';
+import type { ArtworkPanelTab } from './components/Artwork2DPanel';
 import {
   AuthUser,
   BoxConfig,
@@ -91,6 +93,9 @@ export default function App() {
   const [palletExportTabRequest, setPalletExportTabRequest] = useState<
     'engineering' | 'vector' | null
   >(null);
+  const [specsTab, setSpecsTab] = useState<SidebarTab>('structure');
+  const [artworkSubTab, setArtworkSubTab] = useState<ArtworkPanelTab>('plakban');
+  const [selectedArtworkElementId, setSelectedArtworkElementId] = useState<string | null>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -586,6 +591,14 @@ export default function App() {
             onChange={setConfig}
             onOpenEngineering={isLeftOverlay ? handleOpenEngineeringFromSpecs : handleOpenEngineering}
             onClose={handleCloseSpecs}
+            activeTab={specsTab}
+            onActiveTabChange={setSpecsTab}
+            artworkSubTab={artworkSubTab}
+            onArtworkSubTabChange={setArtworkSubTab}
+            selectedArtworkElementId={selectedArtworkElementId}
+            onSelectArtworkElement={setSelectedArtworkElementId}
+            is2DView={viewMode === '2d'}
+            onSwitchTo2D={() => setViewMode('2d')}
           />
         </Suspense>
       )}
@@ -1098,6 +1111,11 @@ export default function App() {
                   onChangeExportMode={setExportMode}
                   hasMobileFloatingDock={showMobileBottomDock}
                   focusMode={focusMode}
+                  artworkModeActive={specsTab === 'artwork' && viewMode === '2d'}
+                  artworkTab={artworkSubTab}
+                  onArtworkTabChange={setArtworkSubTab}
+                  selectedElementId={selectedArtworkElementId}
+                  onSelectElement={setSelectedArtworkElementId}
                   pdfExportTrigger={dielinePdfTrigger}
                   onPdfExportTriggered={handleClearPdfTrigger}
                   svgExportTrigger={dielineSvgTrigger}
@@ -1294,67 +1312,70 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Floating Thumb Dock (Portrait Mobile Full-Canvas Focus + Smooth iOS Spring Dock) */}
-      {showMobileBottomDock && (
-        <nav
-          aria-label="Kontrol cepat mobile"
-          aria-hidden={focusMode}
-          className={`mobile-dock-spring fixed bottom-3 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1 p-1 rounded-full bg-[var(--surface-top)]/95 backdrop-blur-md border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)] ${
-            focusMode
-              ? 'translate-y-8 opacity-0 scale-95 pointer-events-none'
-              : 'translate-y-0 opacity-100 scale-100'
-          }`}
-        >
-          <button
-            type="button"
-            tabIndex={focusMode ? -1 : 0}
-            onClick={() => {
-              const next = !leftRailOpen;
-              if (next) setBctOpen(false);
-              setLeftRailOpen(next);
-            }}
-            aria-pressed={leftRailOpen}
-            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
-              leftRailOpen
-                ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
-                : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
+      {/* Mobile Floating Thumb Dock (Auto-hides smoothly downward whenever a sheet or Focus Mode is open) */}
+      {showMobileBottomDock && (() => {
+        const isMobileDockHidden = focusMode || leftRailOpen || bctOpen;
+        return (
+          <nav
+            aria-label="Kontrol cepat mobile"
+            aria-hidden={isMobileDockHidden}
+            className={`mobile-dock-spring fixed bottom-3 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1 p-1 rounded-full bg-[var(--surface-top)]/95 backdrop-blur-md border-[0.5px] border-[var(--line)] shadow-[var(--shadow-modal)] ${
+              isMobileDockHidden
+                ? 'translate-y-[calc(100%+24px)] opacity-0 scale-95 pointer-events-none'
+                : 'translate-y-0 opacity-100 scale-100'
             }`}
           >
-            <SlidersHorizontal size={14} />
-            <span>{leftRailLabel}</span>
-          </button>
+            <button
+              type="button"
+              tabIndex={isMobileDockHidden ? -1 : 0}
+              onClick={() => {
+                const next = !leftRailOpen;
+                if (next) setBctOpen(false);
+                setLeftRailOpen(next);
+              }}
+              aria-pressed={leftRailOpen}
+              className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
+                leftRailOpen
+                  ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
+                  : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
+              }`}
+            >
+              <SlidersHorizontal size={14} />
+              <span>{leftRailLabel}</span>
+            </button>
 
-          <button
-            type="button"
-            tabIndex={focusMode ? -1 : 0}
-            onClick={() => {
-              const next = !bctOpen;
-              if (next) setLeftRailOpen(false);
-              setBctOpen(next);
-            }}
-            aria-pressed={bctOpen}
-            className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
-              bctOpen
-                ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
-                : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
-            }`}
-          >
-            <span className={`size-[7px] rounded-full ${statusDotClass}`} />
-            <span>BCT</span>
-          </button>
+            <button
+              type="button"
+              tabIndex={isMobileDockHidden ? -1 : 0}
+              onClick={() => {
+                const next = !bctOpen;
+                if (next) setLeftRailOpen(false);
+                setBctOpen(next);
+              }}
+              aria-pressed={bctOpen}
+              className={`min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150 ${
+                bctOpen
+                  ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
+                  : 'text-[var(--ink-12)] hover:bg-[var(--ink-3)]'
+              }`}
+            >
+              <span className={`size-[7px] rounded-full ${statusDotClass}`} />
+              <span>BCT</span>
+            </button>
 
-          <button
-            type="button"
-            tabIndex={focusMode ? -1 : 0}
-            onClick={toggleFocusMode}
-            aria-pressed={focusMode}
-            className="min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-12)] hover:bg-[var(--ink-3)] whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150"
-          >
-            <Maximize2 size={14} />
-            <span>Fokus</span>
-          </button>
-        </nav>
-      )}
+            <button
+              type="button"
+              tabIndex={isMobileDockHidden ? -1 : 0}
+              onClick={toggleFocusMode}
+              aria-pressed={focusMode}
+              className="min-h-[42px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-12)] hover:bg-[var(--ink-3)] whitespace-nowrap cursor-pointer active:scale-[0.94] transition-[background-color,color,transform] duration-150"
+            >
+              <Maximize2 size={14} />
+              <span>Fokus</span>
+            </button>
+          </nav>
+        );
+      })()}
 
       {/* Floating Exit Focus Pill (Spring Reveal on Mobile or Desktop Focus Mode) */}
       <button
