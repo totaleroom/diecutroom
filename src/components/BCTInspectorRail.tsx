@@ -42,6 +42,7 @@ import {
   getIndonesianHumidityContext,
   getPrintCoverageDescription,
   getRecommendedCoverageHint,
+  getSafetyFactorGuidance,
   KGF_CM_TO_LBF_IN,
   LBF_TO_KGF,
   loadBctHistory,
@@ -725,56 +726,107 @@ function BCTInspectorRail({
                   ? 'bg-[#D97706]'
                   : 'bg-[#DC2626]';
 
-              const deductions: Array<{ label: string; lossPct: number }> = [
-                { label: `Kelembaban (${eng.relativeHumidity}% RH)`, lossPct: rhLossPct },
-                { label: 'Handling & Pengiriman', lossPct: handleLossPct },
+              const factoryDeductions: Array<{ label: string; lossPct: number }> = [
                 { label: `Tinta Cetak (${eng.printCoverage}%)`, lossPct: printLossPct },
               ];
               if (stabLossPct > 0) {
-                deductions.push({ label: 'Rasio Tinggi Dus', lossPct: stabLossPct });
+                factoryDeductions.push({ label: 'Rasio Tinggi Dus', lossPct: stabLossPct });
               }
               if (grainLossPct > 0) {
-                deductions.push({ label: 'Arah Flute Horizontal', lossPct: grainLossPct });
+                factoryDeductions.push({ label: 'Arah Flute Horizontal', lossPct: grainLossPct });
               }
+
+              const fieldDeductions: Array<{ label: string; lossPct: number }> = [
+                { label: `Kelembaban Gudang (${eng.relativeHumidity}% RH)`, lossPct: rhLossPct },
+                { label: 'Handling & Pengiriman', lossPct: handleLossPct },
+              ];
 
               return (
                 <div className="surface-raised bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-card)] p-3.5 space-y-3">
-                  {/* Hero Row: Safe Load per Bottom Box + Plain-Language Stacking Status */}
-                  <div className="flex items-start justify-between gap-2">
+                  {/* Hero 2 Equal Columns: BCT Efektif (Lapangan) & Beban Aman / Dus */}
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div className="min-w-0">
-                      <div className="text-[11px] leading-[15px] text-[var(--ink-10)]">
-                        Beban Aman / Dus (SF {eng.safetyFactor}:1)
+                      <div className="text-[11px] leading-[15px] text-[var(--ink-10)] truncate">
+                        BCT Efektif (Lapangan)
                       </div>
-                      <div
-                        className={`text-[22px] leading-[28px] font-semibold font-mono tabular-nums ${stackTier.textClass}`}
-                      >
-                        {formatForce(analysis.maxStackingLoadKgf)} {forceUnit}
+                      <div className="text-[20px] leading-[26px] font-semibold font-mono tabular-nums text-[var(--ink-12)] mt-0.5">
+                        {formatForce(analysis.correctedBctKgf)}{' '}
+                        <span className="text-[12px] font-normal text-[var(--ink-10)]">
+                          {forceUnit}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] leading-[14px] font-mono tabular-nums text-[var(--ink-10)] mt-0.5 truncate">
+                        Sisa {retainedPct}% dari Raw {formatForce(analysis.bctEstimateKgf)}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div
-                        className={`inline-flex items-center justify-end gap-1 text-[11.5px] leading-[16px] font-semibold ${stackTier.textClass}`}
-                      >
-                        <StackIcon size={12} className="shrink-0" />
-                        <span>{stackTier.label}</span>
+
+                    <div className="min-w-0 border-l-[0.5px] border-[var(--line)] pl-2.5">
+                      <div className="text-[11px] leading-[15px] text-[var(--ink-10)] truncate">
+                        Beban Aman / Dus
                       </div>
-                      <div className="text-[10.5px] leading-[15px] font-mono tabular-nums text-[var(--ink-10)] mt-0.5">
-                        Isi {effectiveNetKg.toFixed(1)} kg · Kotor {caseGrossKg.toFixed(2)} kg
+                      <div
+                        className={`text-[20px] leading-[26px] font-semibold font-mono tabular-nums mt-0.5 ${stackTier.textClass}`}
+                      >
+                        {formatForce(analysis.maxStackingLoadKgf)}{' '}
+                        <span className="text-[12px] font-normal opacity-80">{forceUnit}</span>
+                      </div>
+                      <div
+                        className={`inline-flex items-center gap-1 text-[10.5px] leading-[14px] font-medium mt-0.5 ${stackTier.textClass}`}
+                      >
+                        <StackIcon size={11} className="shrink-0" />
+                        <span className="truncate">{stackTier.label}</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Effective BCT & Remaining Strength Bar */}
-                  <div className="pt-2.5 border-t-[0.5px] border-[var(--line)] space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2 text-[11.5px]">
-                      <span className="text-[var(--ink-10)]">BCT Efektif</span>
-                      <span className="font-mono tabular-nums text-[var(--ink-12)] font-semibold">
-                        {formatForce(analysis.correctedBctKgf)} {forceUnit}{' '}
-                        <span className="text-[11px] font-normal text-[var(--ink-10)]">
-                          (Sisa {retainedPct}%)
-                        </span>
+                  {/* Live Formula Bridge: BCT Efektif ÷ Safety Factor = Beban Aman */}
+                  <div className="rounded-[var(--radius-control)] bg-[var(--ink-2)] border-[0.5px] border-[var(--line)] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] leading-[15px] font-mono tabular-nums">
+                    <span className="text-[var(--ink-12)] truncate">
+                      {formatForce(analysis.correctedBctKgf)} ÷ SF {eng.safetyFactor} ={' '}
+                      <strong className={stackTier.textClass}>
+                        {formatForce(analysis.maxStackingLoadKgf)} {forceUnit}
+                      </strong>
+                    </span>
+                    <span className="text-[var(--ink-10)] shrink-0">
+                      Kotor {caseGrossKg.toFixed(2)} kg
+                    </span>
+                  </div>
+
+                  {/* Supplier CoA Lab Standard Block (23°C, 50% RH · Post-Print & Structure) */}
+                  <div className="rounded-[var(--radius-control)] bg-[var(--accent-3)] border-[0.5px] border-[var(--accent-6)] px-2.5 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[var(--accent-11)]">
+                        Acuan CoA Supplier
+                      </span>
+                      <span className="text-[10px] font-mono tabular-nums text-[var(--ink-10)]">
+                        Lab 23°C · 50% RH
                       </span>
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] leading-[13px] text-[var(--ink-10)]">
+                          Target CoA Lab
+                        </div>
+                        <div className="text-[14px] leading-[19px] font-semibold font-mono tabular-nums text-[var(--ink-12)]">
+                          {formatForce(analysis.supplierCoaTargetBctKgf)} {forceUnit}
+                        </div>
+                      </div>
+                      <div className="min-w-0 border-l-[0.5px] border-[var(--accent-6)] pl-2">
+                        <div className="text-[10px] leading-[13px] text-[var(--accent-11)]">
+                          Min Lolos QC (-10%)
+                        </div>
+                        <div className="text-[14px] leading-[19px] font-semibold font-mono tabular-nums text-[var(--accent-11)]">
+                          {formatForce(analysis.supplierCoaMinBctKgf)} {forceUnit}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[10px] leading-[13.5px] text-[var(--ink-10)]">
+                      Acuan tes lab barang jadi hasil cetak &amp; struktur dus (tanpa potongan RH gudang &amp; handling).
+                    </div>
+                  </div>
+
+                  {/* Remaining Strength Bar */}
+                  <div className="space-y-1">
                     <div
                       className="h-1.5 w-full rounded-full bg-[var(--ink-3)] overflow-hidden"
                       role="progressbar"
@@ -788,43 +840,71 @@ function BCTInspectorRail({
                         style={{ width: `${retainedPct}%` }}
                       />
                     </div>
-                    <div className="text-[10.5px] leading-[14px] text-[var(--ink-10)] font-mono tabular-nums">
-                      Dari kekuatan awal (Raw) {formatForce(analysis.bctEstimateKgf)} {forceUnit}
+                    <div className="flex items-center justify-between text-[10px] leading-[14px] text-[var(--ink-10)] font-mono tabular-nums">
+                      <span>Raw Polos {formatForce(analysis.bctEstimateKgf)} {forceUnit}</span>
+                      <span>Isi {effectiveNetKg.toFixed(1)} kg/dus</span>
                     </div>
                   </div>
 
-                  {/* Plain-Language Minus Deduction Breakdown */}
-                  <div className="pt-2.5 border-t-[0.5px] border-[var(--line)] space-y-1">
-                    <div className="text-[10.5px] uppercase tracking-[0.04em] text-[var(--ink-10)] mb-1">
-                      Pengurangan Kondisi Lapangan
-                    </div>
-                    {deductions.map((item) => (
-                      <div
-                        key={item.label}
-                        className="flex items-center justify-between gap-2 text-[11px] leading-[16px]"
-                      >
-                        <span className="text-[var(--ink-11)] truncate">{item.label}</span>
-                        <span
-                          className={`font-mono tabular-nums shrink-0 ${
-                            item.lossPct >= 20
-                              ? 'text-[var(--red-11)] font-medium'
-                              : item.lossPct > 0
-                              ? 'text-[var(--amber-11)] font-medium'
-                              : 'text-[var(--ink-10)]'
-                          }`}
+                  {/* Clear 2-Stage Deduction Breakdown: Factory/Converting vs Field/Warehouse */}
+                  <div className="pt-2 border-t-[0.5px] border-[var(--line)] space-y-2">
+                    <div className="space-y-1">
+                      <div className="text-[10px] uppercase tracking-[0.04em] text-[var(--ink-10)]">
+                        1. Proses Pabrik (Mengurangi CoA Lab)
+                      </div>
+                      {factoryDeductions.map((item) => (
+                        <div
+                          key={item.label}
+                          className="flex items-center justify-between gap-2 text-[11px] leading-[16px]"
                         >
-                          {item.lossPct > 0 ? `-${item.lossPct}%` : '0%'}
-                        </span>
+                          <span className="text-[var(--ink-11)] truncate">{item.label}</span>
+                          <span
+                            className={`font-mono tabular-nums shrink-0 ${
+                              item.lossPct >= 20
+                                ? 'text-[var(--red-11)] font-medium'
+                                : item.lossPct > 0
+                                ? 'text-[var(--amber-11)] font-medium'
+                                : 'text-[var(--ink-10)]'
+                            }`}
+                          >
+                            {item.lossPct > 0 ? `-${item.lossPct}%` : '0%'}
+                          </span>
+                        </div>
+                      ))}
+                      {stabLossPct === 0 && grainLossPct === 0 && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] leading-[16px]">
+                          <span className="text-[var(--ink-10)]">Bentuk &amp; Arah Flute</span>
+                          <span className="font-mono tabular-nums text-[var(--green-11)] shrink-0">
+                            0% (Optimal)
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 pt-1.5 border-t-[0.5px] border-[var(--line)]">
+                      <div className="text-[10px] uppercase tracking-[0.04em] text-[var(--ink-10)]">
+                        2. Kondisi Lapangan (Ke BCT Efektif)
                       </div>
-                    ))}
-                    {stabLossPct === 0 && grainLossPct === 0 && (
-                      <div className="flex items-center justify-between gap-2 text-[11px] leading-[16px]">
-                        <span className="text-[var(--ink-10)]">Bentuk &amp; Arah Flute</span>
-                        <span className="font-mono tabular-nums text-[var(--green-11)] shrink-0">
-                          0% (Optimal)
-                        </span>
-                      </div>
-                    )}
+                      {fieldDeductions.map((item) => (
+                        <div
+                          key={item.label}
+                          className="flex items-center justify-between gap-2 text-[11px] leading-[16px]"
+                        >
+                          <span className="text-[var(--ink-11)] truncate">{item.label}</span>
+                          <span
+                            className={`font-mono tabular-nums shrink-0 ${
+                              item.lossPct >= 20
+                                ? 'text-[var(--red-11)] font-medium'
+                                : item.lossPct > 0
+                                ? 'text-[var(--amber-11)] font-medium'
+                                : 'text-[var(--ink-10)]'
+                            }`}
+                          >
+                            {item.lossPct > 0 ? `-${item.lossPct}%` : '0%'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   {/* Compact Unboxed Technical Spec Footer */}
@@ -1382,6 +1462,35 @@ function BCTInspectorRail({
                   />
                 </div>
               </div>
+
+              {/* Live Safety Factor Formula & Level Meaning */}
+              {(() => {
+                const sfGuide = getSafetyFactorGuidance(eng.safetyFactor);
+                const sfGrossKg = computeCaseGrossWeightKg(
+                  getEffectiveProductNetWeightKg(config),
+                  analysis.netBoxAreaSqm,
+                  analysis.boardGsm
+                );
+                const sfLayers =
+                  sfGrossKg > 0.01 ? 1 + Math.floor(analysis.maxStackingLoadKgf / sfGrossKg) : 1;
+                return (
+                  <div className="rounded-[var(--radius-control)] bg-[var(--ink-2)] border-[0.5px] border-[var(--line)] px-2.5 py-2 space-y-1">
+                    <div className="text-[11px] leading-[15px] font-mono tabular-nums text-[var(--ink-12)]">
+                      BCT {formatForce(analysis.correctedBctKgf)} ÷ SF {eng.safetyFactor} ={' '}
+                      <strong>
+                        {formatForce(analysis.maxStackingLoadKgf)} {forceUnit}/dus
+                      </strong>{' '}
+                      <span className="text-[var(--ink-10)]">(~{sfLayers} layer)</span>
+                    </div>
+                    <p className="text-[10.5px] leading-[14.5px] text-[var(--ink-10)]">
+                      <span className="font-medium text-[var(--ink-11)]">
+                        SF {eng.safetyFactor}:1 ({sfGuide.label}):
+                      </span>{' '}
+                      {sfGuide.detail}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {coverageHint && (
                 <p className="text-[11px] leading-[15px] text-[var(--ink-10)]">

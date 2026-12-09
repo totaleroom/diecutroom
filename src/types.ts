@@ -783,6 +783,8 @@ export interface BctCorrectionFactors {
   handling: number;
   stability: number;
   fluteGrain: number;
+  production: number;
+  field: number;
   combined: number;
 }
 
@@ -796,6 +798,10 @@ export interface BctMethodResult {
   perimeterBasis: 'outer' | 'inner';
   bctEstimateKgf: number;
   bctEstimateLbf: number;
+  supplierCoaTargetBctKgf: number;
+  supplierCoaTargetBctLbf: number;
+  supplierCoaMinBctKgf: number;
+  supplierCoaMinBctLbf: number;
   correctedBctKgf: number;
   correctedBctLbf: number;
   maxStackingLoadKgf: number;
@@ -818,6 +824,10 @@ export interface EngineeringAnalysis {
   boardGsm: number;
   bctEstimateKgf: number;
   bctEstimateLbf: number;
+  supplierCoaTargetBctKgf: number;
+  supplierCoaTargetBctLbf: number;
+  supplierCoaMinBctKgf: number;
+  supplierCoaMinBctLbf: number;
   correctedBctKgf: number;
   correctedBctLbf: number;
   maxStackingLoadKgf: number;

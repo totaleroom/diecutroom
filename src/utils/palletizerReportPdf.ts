@@ -1093,15 +1093,11 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
   if (pallet.useSlipSheet) accessoriesList.push('Slip');
   if (pallet.useCornerPosts) accessoriesList.push('Corner Post');
 
-  drawKvCard(doc, M, specY, colW, specH, 'SPESIFIKASI DUS & KONDISI OPERASI', [
+  drawKvCard(doc, M, specY, colW, specH, 'SPESIFIKASI DUS & ACUAN COA LAB', [
     {
-      label: 'Style & Struktur',
-      value: `${styleMeta.code} (${styleMeta.abbrev})`,
+      label: 'Style & Board',
+      value: `${styleMeta.code} (${styleMeta.abbrev}) · ${config.boardGrade === 'double-wall' ? 'DW 5-Ply' : 'SW 3-Ply'} Flute ${config.engineering.fluteId} (${fluteSpec.thickness}mm)`,
       bold: true,
-    },
-    {
-      label: 'Board Grade & Flute',
-      value: `${config.boardGrade === 'double-wall' ? 'Double Wall (5-Ply)' : 'Single Wall (3-Ply)'} · Flute ${config.engineering.fluteId} (${fluteSpec.thickness} mm)`,
     },
     {
       label: 'Substance & Warna',
@@ -1112,8 +1108,14 @@ export async function exportPalletizerReportPdf(input: PalletizerPdfReportInput)
       value: `${Math.round(blank.width)} x ${Math.round(blank.height)} mm (${paths.info.totalAreaSqM.toFixed(3)} m2)`,
     },
     {
-      label: 'Metode BCT & RH',
-      value: `${methodLabel} · ${config.engineering.relativeHumidity}% RH (x${analysis.factors.humidity.toFixed(2)})`,
+      label: 'Acuan CoA (50% RH)',
+      value: `Target ${analysis.supplierCoaTargetBctKgf.toFixed(1)} kgf · Min (-10%) ${analysis.supplierCoaMinBctKgf.toFixed(1)} kgf`,
+      bold: true,
+      valueColor: C_ACCENT,
+    },
+    {
+      label: 'BCT Lapangan & RH',
+      value: `${analysis.correctedBctKgf.toFixed(1)} kgf (${methodLabel}) · ${config.engineering.relativeHumidity}% RH (x${analysis.factors.humidity.toFixed(2)})`,
     },
     {
       label: 'Print, Flute & Faktor',

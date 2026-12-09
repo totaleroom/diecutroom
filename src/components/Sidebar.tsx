@@ -378,41 +378,59 @@ function Sidebar({
       <div className="flex-1 p-4 space-y-5 overflow-y-auto">
         {activeTab === 'structure' && (
           <>
-            {/* Quick Clickable Engineering Card */}
+            {/* Quick Clickable Engineering & Supplier CoA Card */}
             <button
               type="button"
               onClick={onOpenEngineering}
               className="surface-raised w-full text-left bg-[var(--surface-top)] rounded-[var(--radius-container)] shadow-[var(--shadow-card)] p-3.5 hover:bg-[var(--root-ink-1)] active:scale-[0.99] transition-[transform,scale,background-color] duration-[var(--dur-hover)] ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className={`size-[8px] rounded-full ${alertDot}`} />
-                  <span className="text-[13px] leading-[20px] text-[var(--ink-12)]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`size-[8px] rounded-full shrink-0 ${alertDot}`} />
+                  <span className="text-[12.5px] font-medium leading-[18px] text-[var(--ink-12)] truncate">
                     {totalAlerts === 0
-                      ? 'Pre-flight nominal'
-                      : `${totalAlerts} factory ${totalAlerts === 1 ? 'check' : 'checks'} flagged`}
+                      ? 'Siap produksi · 0 peringatan'
+                      : `${totalAlerts} catatan pabrik ditemukan`}
                   </span>
                 </div>
                 <ArrowUpRight size={15} className="text-[var(--ink-10)] shrink-0" />
               </div>
 
-              <div className="mt-2 pt-2 border-t-[0.5px] border-[var(--line)] flex items-baseline justify-between gap-3">
-                <div>
-                  <div className="text-[16px] leading-[22px] text-[var(--ink-12)] tabular-nums">
-                    {analysis.safeLoadKgf.toFixed(1)} kgf
+              <div className="mt-2.5 pt-2.5 border-t-[0.5px] border-[var(--line)] grid grid-cols-3 gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10.5px] leading-[14px] text-[var(--ink-10)] truncate">
+                    BCT Efektif
                   </div>
-                  <div className="text-[12px] leading-[16px] text-[var(--ink-10)]">
-                    Max stack ({analysis.ectKgfCm.toFixed(2)} kgf/cm)
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[13px] leading-[20px] text-[var(--ink-12)] tabular-nums capitalize">
-                    {config.prepress.fluteDirection} flute
-                  </div>
-                  <div className="text-[12px] leading-[16px] text-[var(--ink-10)] tabular-nums">
-                    {analysis.grossBlankAreaSqm.toFixed(3)} m² blank
+                  <div className="text-[14px] font-semibold leading-[19px] text-[var(--ink-12)] font-mono tabular-nums mt-0.5">
+                    {analysis.correctedBctKgf.toFixed(0)} <span className="text-[10.5px] font-normal">kgf</span>
                   </div>
                 </div>
+                <div className="min-w-0 border-l-[0.5px] border-[var(--line)] pl-2">
+                  <div className="text-[10.5px] leading-[14px] text-[var(--ink-10)] truncate">
+                    Aman (SF {config.engineering.safetyFactor}:1)
+                  </div>
+                  <div className="text-[14px] font-semibold leading-[19px] text-[var(--ink-12)] font-mono tabular-nums mt-0.5">
+                    {analysis.safeLoadKgf.toFixed(1)} <span className="text-[10.5px] font-normal">kgf</span>
+                  </div>
+                </div>
+                <div className="min-w-0 border-l-[0.5px] border-[var(--line)] pl-2">
+                  <div className="text-[10.5px] leading-[14px] text-[var(--accent-11)] truncate">
+                    Min CoA (-10%)
+                  </div>
+                  <div className="text-[14px] font-semibold leading-[19px] text-[var(--accent-11)] font-mono tabular-nums mt-0.5">
+                    {analysis.supplierCoaMinBctKgf.toFixed(0)} <span className="text-[10.5px] font-normal">kgf</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-2 pt-1.5 border-t-[0.5px] border-[var(--line)] flex items-center justify-between gap-2 text-[11px] leading-[15px] text-[var(--ink-10)] font-mono tabular-nums">
+                <span className="truncate">
+                  CoA Lab {analysis.supplierCoaTargetBctKgf.toFixed(0)} kgf
+                </span>
+                <span className="shrink-0">
+                  {config.prepress.fluteDirection === 'vertical' ? 'Vertikal' : 'Horiz.'} ·{' '}
+                  {analysis.grossBlankAreaSqm.toFixed(3)} m²
+                </span>
               </div>
             </button>
 

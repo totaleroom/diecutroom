@@ -482,7 +482,7 @@ function buildMethodResult(
   caliperMm: number,
   perimeterMm: number,
   perimeterBasis: 'outer' | 'inner',
-  baseFactors: Omit<BctCorrectionFactors, 'fluteGrain' | 'combined'>,
+  baseFactors: Omit<BctCorrectionFactors, 'fluteGrain' | 'production' | 'field' | 'combined'>,
   fluteGrain: number,
   safetyFactor: number
 ): BctMethodResult {
@@ -491,21 +491,25 @@ function buildMethodResult(
   const bctEstimateKgf = computeMcKeeBctKgf(ectKgfCm, caliperMm, perimeterMm);
   const bctEstimateLbf = parseFloat((bctEstimateKgf / LBF_TO_KGF).toFixed(2));
 
-  const combined = parseFloat(
-    (
-      baseFactors.printing *
-      baseFactors.humidity *
-      baseFactors.handling *
-      baseFactors.stability *
-      fluteGrain
-    ).toFixed(3)
+  const production = parseFloat(
+    (baseFactors.printing * baseFactors.stability * fluteGrain).toFixed(3)
   );
+  const field = parseFloat((baseFactors.humidity * baseFactors.handling).toFixed(3));
+  const combined = parseFloat((production * field).toFixed(3));
 
   const factors: BctCorrectionFactors = {
     ...baseFactors,
     fluteGrain,
+    production,
+    field,
     combined,
   };
+
+  // Supplier CoA Lab standard (23°C, 50% RH TAPPI T804 / ISO 12048): includes converting/printing & box geometry, excludes warehouse RH & transit handling
+  const supplierCoaTargetBctKgf = parseFloat((bctEstimateKgf * production).toFixed(2));
+  const supplierCoaTargetBctLbf = parseFloat((supplierCoaTargetBctKgf / LBF_TO_KGF).toFixed(2));
+  const supplierCoaMinBctKgf = parseFloat((supplierCoaTargetBctKgf * 0.9).toFixed(2));
+  const supplierCoaMinBctLbf = parseFloat((supplierCoaMinBctKgf / LBF_TO_KGF).toFixed(2));
 
   const correctedBctKgf = parseFloat((bctEstimateKgf * combined).toFixed(2));
   const correctedBctLbf = parseFloat((correctedBctKgf / LBF_TO_KGF).toFixed(2));
@@ -522,11 +526,49 @@ function buildMethodResult(
     perimeterBasis,
     bctEstimateKgf,
     bctEstimateLbf,
+    supplierCoaTargetBctKgf,
+    supplierCoaTargetBctLbf,
+    supplierCoaMinBctKgf,
+    supplierCoaMinBctLbf,
     correctedBctKgf,
     correctedBctLbf,
     maxStackingLoadKgf,
     maxStackingLoadLbf,
     factors,
+  };
+}
+
+/**
+ * Plain-Indonesian operational meaning for each Safety Factor (SF) level.
+ */
+export function getSafetyFactorGuidance(sf: number): { label: string; detail: string } {
+  if (sf <= 3) {
+    return {
+      label: 'Simpan singkat & gudang kering',
+      detail: 'Untuk penyimpanan < 7 hari, ruangan kering terkontrol, dan bongkar-muat palet rapi.',
+    };
+  }
+  if (sf <= 4) {
+    return {
+      label: 'Distribusi lokal / simpan menengah',
+      detail: 'Untuk gudang bersih 1–2 minggu dan pengiriman darat jarak dekat–menengah.',
+    };
+  }
+  if (sf <= 5) {
+    return {
+      label: 'Standar industri & distribusi umum',
+      detail: 'Rekomendasi baku untuk gudang tropis 1–3 bulan dan bongkar-muat distribusi normal.',
+    };
+  }
+  if (sf <= 6) {
+    return {
+      label: 'Simpan lama / rute berat',
+      detail: 'Cadangan ekstra untuk gudang lembap, simpan > 3 bulan, atau pengiriman lintas pulau.',
+    };
+  }
+  return {
+    label: 'Ekspor laut / kondisi ekstrem',
+    detail: 'Margin keamanan maksimum untuk kontainer laut, kelembapan tinggi, & tumpukan tinggi.',
   };
 }
 
@@ -1044,6 +1086,10 @@ export function computeEngineeringAnalysis(
     boardGsm,
     bctEstimateKgf: active.bctEstimateKgf,
     bctEstimateLbf: active.bctEstimateLbf,
+    supplierCoaTargetBctKgf: active.supplierCoaTargetBctKgf,
+    supplierCoaTargetBctLbf: active.supplierCoaTargetBctLbf,
+    supplierCoaMinBctKgf: active.supplierCoaMinBctKgf,
+    supplierCoaMinBctLbf: active.supplierCoaMinBctLbf,
     correctedBctKgf: active.correctedBctKgf,
     correctedBctLbf: active.correctedBctLbf,
     maxStackingLoadKgf: active.maxStackingLoadKgf,
